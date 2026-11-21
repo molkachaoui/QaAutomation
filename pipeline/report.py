@@ -219,17 +219,15 @@ def render_html(m, requirements, tests):
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Rapport pipeline QA</title>
 <style>
-:root{{--bg:#f7f7f5;--card:#fff;--fg:#1d1d1b;--muted:#6b6b66;--line:#e4e4df;
+:root{{color-scheme:light;--bg:#ffffff;--card:#ffffff;--fg:#1d1d1b;--muted:#6b6b66;--line:#e4e4df;
 --good:#1f7a4d;--warn:#b7791f;--bad:#c0392b;--accent:#2f5d8a}}
-@media (prefers-color-scheme:dark){{:root{{--bg:#161615;--card:#20201e;--fg:#ececea;
---muted:#9a9a94;--line:#33332f;--good:#4cc38a;--warn:#e0a84a;--bad:#ef6b5b;--accent:#7fb0e0}}}}
 *{{box-sizing:border-box}}body{{margin:0;background:var(--bg);color:var(--fg);
 font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}}
 main{{max-width:1100px;margin:0 auto;padding:24px 16px 48px}}
 h1{{margin:0 0 4px;font-size:1.6rem}}h2{{margin:32px 0 12px;font-size:1.15rem}}
 .meta{{color:var(--muted);font-size:.9rem}}
 .tiles{{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-top:20px}}
-.tile{{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}}
+.tile{{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;box-shadow:0 1px 2px rgba(0,0,0,.04)}}
 .tile .label{{color:var(--muted);font-size:.85rem}}.tile .value{{font-size:1.9rem;font-weight:650;
 font-variant-numeric:tabular-nums}}.tile .sub{{color:var(--muted);font-size:.8rem}}
 .bar{{height:6px;background:var(--line);border-radius:3px;margin-top:10px;overflow:hidden}}
