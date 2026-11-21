@@ -1,0 +1,33 @@
+{
+  "requirement_id": "REQ-01",
+  "cases": [
+    {
+      "id": "TC-REQ-01-01",
+      "title": "Le point de santé répond OK",
+      "type": "positive",
+      "priority": "high",
+      "preconditions": "API démarrée",
+      "steps": [
+        {
+          "action": "GET /health",
+          "expected": "200, corps {\"status\": \"ok\"}"
+        }
+      ],
+      "expected_result": "Le service est disponible"
+    },
+    {
+      "id": "TC-REQ-01-02",
+      "title": "Une méthode non autorisée sur /health est refusée",
+      "type": "negative",
+      "priority": "low",
+      "preconditions": "API démarrée",
+      "steps": [
+        {
+          "action": "POST /health",
+          "expected": "405 avec un champ error"
+        }
+      ],
+      "expected_result": "405 Méthode non autorisée"
+    }
+  ]
+}

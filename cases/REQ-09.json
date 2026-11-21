@@ -1,0 +1,37 @@
+{
+  "requirement_id": "REQ-09",
+  "cases": [
+    {
+      "id": "TC-REQ-09-01",
+      "title": "Emprunt refusé quand aucun exemplaire n'est disponible",
+      "type": "negative",
+      "priority": "high",
+      "preconditions": "Livre à 1 exemplaire déjà emprunté",
+      "steps": [
+        {
+          "action": "POST /loans par un autre membre",
+          "expected": "409"
+        }
+      ],
+      "expected_result": "409"
+    },
+    {
+      "id": "TC-REQ-09-02",
+      "title": "Emprunt possible après retour d'un exemplaire",
+      "type": "positive",
+      "priority": "high",
+      "preconditions": "Livre à 1 exemplaire emprunté puis retourné",
+      "steps": [
+        {
+          "action": "POST /loans/{id}/return",
+          "expected": "200"
+        },
+        {
+          "action": "POST /loans par un autre membre",
+          "expected": "201"
+        }
+      ],
+      "expected_result": "201"
+    }
+  ]
+}

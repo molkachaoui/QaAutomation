@@ -1,0 +1,65 @@
+{
+  "requirement_id": "REQ-13",
+  "cases": [
+    {
+      "id": "TC-REQ-13-01",
+      "title": "Historique complet des emprunts",
+      "type": "positive",
+      "priority": "medium",
+      "preconditions": "Membre avec 1 emprunt retourné et 1 actif",
+      "steps": [
+        {
+          "action": "GET /members/{id}/loans",
+          "expected": "200, 2 emprunts triés par id"
+        }
+      ],
+      "expected_result": "Historique complet"
+    },
+    {
+      "id": "TC-REQ-13-02",
+      "title": "Historique filtré sur les emprunts actifs",
+      "type": "positive",
+      "priority": "medium",
+      "preconditions": "Membre avec 1 emprunt retourné et 1 actif",
+      "steps": [
+        {
+          "action": "GET /members/{id}/loans?active=true",
+          "expected": "200, 1 seul emprunt, returned_at=null"
+        }
+      ],
+      "expected_result": "Filtre actif"
+    },
+    {
+      "id": "TC-REQ-13-03",
+      "title": "Historique d'un membre inexistant",
+      "type": "negative",
+      "priority": "low",
+      "preconditions": "Aucune",
+      "steps": [
+        {
+          "action": "GET /members/999999999/loans",
+          "expected": "404"
+        }
+      ],
+      "expected_result": "404"
+    },
+    {
+      "id": "TC-REQ-13-04",
+      "title": "Consulter un emprunt",
+      "type": "positive",
+      "priority": "low",
+      "preconditions": "Un emprunt existe",
+      "steps": [
+        {
+          "action": "GET /loans/{id}",
+          "expected": "200"
+        },
+        {
+          "action": "GET /loans/999999999",
+          "expected": "404"
+        }
+      ],
+      "expected_result": "200 puis 404"
+    }
+  ]
+}

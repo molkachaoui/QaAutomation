@@ -1,0 +1,115 @@
+{
+  "requirement_id": "REQ-02",
+  "cases": [
+    {
+      "id": "TC-REQ-02-01",
+      "title": "Créer un livre valide",
+      "type": "positive",
+      "priority": "high",
+      "preconditions": "Aucune",
+      "steps": [
+        {
+          "action": "POST /books avec isbn unique, title, author, total_copies=3",
+          "expected": "201, id attribué, champs renvoyés identiques"
+        }
+      ],
+      "expected_result": "Livre créé"
+    },
+    {
+      "id": "TC-REQ-02-02",
+      "title": "available_copies égal à total_copies à la création",
+      "type": "positive",
+      "priority": "high",
+      "preconditions": "Aucune",
+      "steps": [
+        {
+          "action": "POST /books avec total_copies=4",
+          "expected": "201, available_copies = 4"
+        }
+      ],
+      "expected_result": "Tous les exemplaires sont disponibles"
+    },
+    {
+      "id": "TC-REQ-02-03",
+      "title": "Les espaces autour du titre et de l'auteur sont supprimés",
+      "type": "positive",
+      "priority": "medium",
+      "preconditions": "Aucune",
+      "steps": [
+        {
+          "action": "POST /books avec title='  Dune  ' et author=' Frank Herbert '",
+          "expected": "201, title='Dune', author='Frank Herbert'"
+        }
+      ],
+      "expected_result": "Champs normalisés"
+    },
+    {
+      "id": "TC-REQ-02-04",
+      "title": "Titre manquant, vide ou blanc refusé",
+      "type": "negative",
+      "priority": "high",
+      "preconditions": "Aucune",
+      "steps": [
+        {
+          "action": "POST /books sans title",
+          "expected": "400"
+        },
+        {
+          "action": "POST /books avec title=''",
+          "expected": "400"
+        },
+        {
+          "action": "POST /books avec title='   '",
+          "expected": "400"
+        }
+      ],
+      "expected_result": "400 pour chaque variante"
+    },
+    {
+      "id": "TC-REQ-02-05",
+      "title": "Auteur manquant refusé",
+      "type": "negative",
+      "priority": "medium",
+      "preconditions": "Aucune",
+      "steps": [
+        {
+          "action": "POST /books sans author",
+          "expected": "400 avec un message d'erreur"
+        }
+      ],
+      "expected_result": "400"
+    },
+    {
+      "id": "TC-REQ-02-06",
+      "title": "Titre de 200 caractères accepté, 201 refusé",
+      "type": "boundary",
+      "priority": "medium",
+      "preconditions": "Aucune",
+      "steps": [
+        {
+          "action": "POST /books avec un titre de 200 caractères",
+          "expected": "201"
+        },
+        {
+          "action": "POST /books avec un titre de 201 caractères",
+          "expected": "400"
+        }
+      ],
+      "expected_result": "Limite à 200 caractères respectée"
+    },
+    {
+      "id": "TC-REQ-02-07",
+      "title": "Corps non JSON refusé",
+      "type": "negative",
+      "priority": "low",
+      "preconditions": "Aucune",
+      "steps": [
+        {
+          "action": "POST /books avec un corps texte 'abc'",
+          "expected": "400"
+        }
+      ],
+      "expected_result": "400"
+    }
+  ]
+}

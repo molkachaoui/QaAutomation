@@ -1,0 +1,79 @@
+{
+  "requirement_id": "REQ-12",
+  "cases": [
+    {
+      "id": "TC-REQ-12-01",
+      "title": "Emprunt refusé au-delà de 10 € de pénalités",
+      "type": "negative",
+      "priority": "high",
+      "preconditions": "Membre avec 10,50 € de pénalités",
+      "steps": [
+        {
+          "action": "POST /loans",
+          "expected": "409"
+        }
+      ],
+      "expected_result": "409"
+    },
+    {
+      "id": "TC-REQ-12-02",
+      "title": "Emprunt autorisé avec exactement 10 € de pénalités",
+      "type": "boundary",
+      "priority": "high",
+      "preconditions": "Membre avec 10,00 € de pénalités",
+      "steps": [
+        {
+          "action": "POST /loans",
+          "expected": "201"
+        }
+      ],
+      "expected_result": "201"
+    },
+    {
+      "id": "TC-REQ-12-03",
+      "title": "Paiement partiel des pénalités",
+      "type": "positive",
+      "priority": "high",
+      "preconditions": "Membre avec 5,00 € de pénalités",
+      "steps": [
+        {
+          "action": "POST /members/{id}/payments avec amount=2",
+          "expected": "200, fees_due=3.0"
+        }
+      ],
+      "expected_result": "Pénalités réduites"
+    },
+    {
+      "id": "TC-REQ-12-04",
+      "title": "Montants de paiement invalides",
+      "type": "negative",
+      "priority": "medium",
+      "preconditions": "Membre avec 5,00 € de pénalités",
+      "steps": [
+        {
+          "action": "POST /members/{id}/payments avec amount=0, -1, 'abc', 6",
+          "expected": "400 pour chaque montant"
+        }
+      ],
+      "expected_result": "400"
+    },
+    {
+      "id": "TC-REQ-12-05",
+      "title": "Emprunt de nouveau possible après paiement",
+      "type": "positive",
+      "priority": "medium",
+      "preconditions": "Membre avec 10,50 € de pénalités",
+      "steps": [
+        {
+          "action": "POST /members/{id}/payments avec amount=0.5",
+          "expected": "200, fees_due=10.0"
+        },
+        {
+          "action": "POST /loans",
+          "expected": "201"
+        }
+      ],
+      "expected_result": "201"
+    }
+  ]
+}

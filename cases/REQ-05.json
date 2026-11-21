@@ -1,0 +1,79 @@
+{
+  "requirement_id": "REQ-05",
+  "cases": [
+    {
+      "id": "TC-REQ-05-01",
+      "title": "Consulter un livre existant",
+      "type": "positive",
+      "priority": "high",
+      "preconditions": "Un livre existe",
+      "steps": [
+        {
+          "action": "GET /books/{id}",
+          "expected": "200 et le livre"
+        }
+      ],
+      "expected_result": "200"
+    },
+    {
+      "id": "TC-REQ-05-02",
+      "title": "Consulter un livre inexistant",
+      "type": "negative",
+      "priority": "high",
+      "preconditions": "Aucune",
+      "steps": [
+        {
+          "action": "GET /books/999999999",
+          "expected": "404"
+        }
+      ],
+      "expected_result": "404"
+    },
+    {
+      "id": "TC-REQ-05-03",
+      "title": "Lister les livres triés par id",
+      "type": "positive",
+      "priority": "medium",
+      "preconditions": "Deux livres créés",
+      "steps": [
+        {
+          "action": "GET /books",
+          "expected": "200, liste contenant les deux livres, ids croissants"
+        }
+      ],
+      "expected_result": "Liste triée"
+    },
+    {
+      "id": "TC-REQ-05-04",
+      "title": "Rechercher par titre ou auteur, insensible à la casse",
+      "type": "positive",
+      "priority": "medium",
+      "preconditions": "Livre avec un titre et un auteur uniques",
+      "steps": [
+        {
+          "action": "GET /books?q=<partie du titre en majuscules>",
+          "expected": "Le livre est présent"
+        },
+        {
+          "action": "GET /books?q=<auteur>",
+          "expected": "Le livre est présent"
+        }
+      ],
+      "expected_result": "Filtre fonctionnel"
+    },
+    {
+      "id": "TC-REQ-05-05",
+      "title": "Filtrer les livres disponibles",
+      "type": "positive",
+      "priority": "medium",
+      "preconditions": "Un livre à 1 exemplaire emprunté",
+      "steps": [
+        {
+          "action": "GET /books?available=true",
+          "expected": "Le livre emprunté est absent ; tous les livres ont available_copies > 0"
+        }
+      ],
+      "expected_result": "Filtre disponibilité"
+    }
+  ]
+}

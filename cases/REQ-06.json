@@ -1,0 +1,87 @@
+{
+  "requirement_id": "REQ-06",
+  "cases": [
+    {
+      "id": "TC-REQ-06-01",
+      "title": "Mise à jour partielle d'un livre",
+      "type": "positive",
+      "priority": "high",
+      "preconditions": "Un livre existe",
+      "steps": [
+        {
+          "action": "PUT /books/{id} avec title='Nouveau titre'",
+          "expected": "200, titre modifié, autres champs inchangés"
+        }
+      ],
+      "expected_result": "200"
+    },
+    {
+      "id": "TC-REQ-06-02",
+      "title": "Mise à jour sans champ refusée",
+      "type": "negative",
+      "priority": "medium",
+      "preconditions": "Un livre existe",
+      "steps": [
+        {
+          "action": "PUT /books/{id} avec {}",
+          "expected": "400"
+        }
+      ],
+      "expected_result": "400"
+    },
+    {
+      "id": "TC-REQ-06-03",
+      "title": "Modifier ou supprimer un livre inexistant",
+      "type": "negative",
+      "priority": "medium",
+      "preconditions": "Aucune",
+      "steps": [
+        {
+          "action": "PUT /books/999999999",
+          "expected": "404"
+        },
+        {
+          "action": "DELETE /books/999999999",
+          "expected": "404"
+        }
+      ],
+      "expected_result": "404"
+    },
+    {
+      "id": "TC-REQ-06-04",
+      "title": "Supprimer un livre sans emprunt en cours",
+      "type": "positive",
+      "priority": "high",
+      "preconditions": "Un livre sans emprunt",
+      "steps": [
+        {
+          "action": "DELETE /books/{id}",
+          "expected": "204"
+        },
+        {
+          "action": "GET /books/{id}",
+          "expected": "404"
+        }
+      ],
+      "expected_result": "Livre supprimé"
+    },
+    {
+      "id": "TC-REQ-06-05",
+      "title": "Supprimer un livre emprunté refusé",
+      "type": "negative",
+      "priority": "high",
+      "preconditions": "Un livre avec un emprunt en cours",
+      "steps": [
+        {
+          "action": "DELETE /books/{id}",
+          "expected": "409"
+        },
+        {
+          "action": "GET /books/{id}",
+          "expected": "200"
+        }
+      ],
+      "expected_result": "409, livre conservé"
+    }
+  ]
+}

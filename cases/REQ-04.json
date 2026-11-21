@@ -1,0 +1,83 @@
+{
+  "requirement_id": "REQ-04",
+  "cases": [
+    {
+      "id": "TC-REQ-04-01",
+      "title": "Valeurs limites 1 et 50 acceptées",
+      "type": "boundary",
+      "priority": "high",
+      "preconditions": "Aucune",
+      "steps": [
+        {
+          "action": "POST /books avec total_copies=1",
+          "expected": "201"
+        },
+        {
+          "action": "POST /books avec total_copies=50",
+          "expected": "201"
+        }
+      ],
+      "expected_result": "201"
+    },
+    {
+      "id": "TC-REQ-04-02",
+      "title": "Valeurs 0 et 51 refusées",
+      "type": "boundary",
+      "priority": "high",
+      "preconditions": "Aucune",
+      "steps": [
+        {
+          "action": "POST /books avec total_copies=0",
+          "expected": "400"
+        },
+        {
+          "action": "POST /books avec total_copies=51",
+          "expected": "400"
+        }
+      ],
+      "expected_result": "400"
+    },
+    {
+      "id": "TC-REQ-04-03",
+      "title": "Valeurs négative, décimale, chaîne, booléen refusées",
+      "type": "negative",
+      "priority": "medium",
+      "preconditions": "Aucune",
+      "steps": [
+        {
+          "action": "POST /books avec total_copies=-1, 2.5, '3', true",
+          "expected": "400 pour chaque valeur"
+        }
+      ],
+      "expected_result": "400"
+    },
+    {
+      "id": "TC-REQ-04-04",
+      "title": "Réduire total_copies sous le nombre d'emprunts en cours refusé",
+      "type": "negative",
+      "priority": "high",
+      "preconditions": "Livre à 2 exemplaires, 2 emprunts en cours",
+      "steps": [
+        {
+          "action": "PUT /books/{id} avec total_copies=1",
+          "expected": "409"
+        }
+      ],
+      "expected_result": "409"
+    },
+    {
+      "id": "TC-REQ-04-05",
+      "title": "Réduire total_copies au nombre d'emprunts en cours accepté",
+      "type": "boundary",
+      "priority": "medium",
+      "preconditions": "Livre à 3 exemplaires, 1 emprunt en cours",
+      "steps": [
+        {
+          "action": "PUT /books/{id} avec total_copies=1",
+          "expected": "200, available_copies=0"
+        }
+      ],
+      "expected_result": "200"
+    }
+  ]
+}

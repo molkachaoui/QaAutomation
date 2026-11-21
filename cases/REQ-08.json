@@ -1,0 +1,91 @@
+{
+  "requirement_id": "REQ-08",
+  "cases": [
+    {
+      "id": "TC-REQ-08-01",
+      "title": "Emprunt valide avec date d'échéance à J+14",
+      "type": "positive",
+      "priority": "high",
+      "preconditions": "Un livre disponible et un membre",
+      "steps": [
+        {
+          "action": "POST /loans avec borrowed_at='2026-01-10'",
+          "expected": "201, due_at='2026-01-24', returned_at=null"
+        }
+      ],
+      "expected_result": "Emprunt créé"
+    },
+    {
+      "id": "TC-REQ-08-02",
+      "title": "L'emprunt met à jour les compteurs",
+      "type": "positive",
+      "priority": "high",
+      "preconditions": "Un livre à 2 exemplaires et un membre",
+      "steps": [
+        {
+          "action": "POST /loans",
+          "expected": "201"
+        },
+        {
+          "action": "GET /books/{id}",
+          "expected": "available_copies=1"
+        },
+        {
+          "action": "GET /members/{id}",
+          "expected": "active_loans=1"
+        }
+      ],
+      "expected_result": "Compteurs cohérents"
+    },
+    {
+      "id": "TC-REQ-08-03",
+      "title": "Identifiants non entiers refusés",
+      "type": "negative",
+      "priority": "medium",
+      "preconditions": "Aucune",
+      "steps": [
+        {
+          "action": "POST /loans avec book_id='1'",
+          "expected": "400"
+        },
+        {
+          "action": "POST /loans sans member_id",
+          "expected": "400"
+        }
+      ],
+      "expected_result": "400"
+    },
+    {
+      "id": "TC-REQ-08-04",
+      "title": "Date d'emprunt invalide refusée",
+      "type": "negative",
+      "priority": "medium",
+      "preconditions": "Un livre et un membre",
+      "steps": [
+        {
+          "action": "POST /loans avec borrowed_at='10/01/2026'",
+          "expected": "400"
+        }
+      ],
+      "expected_result": "400"
+    },
+    {
+      "id": "TC-REQ-08-05",
+      "title": "Livre ou membre inexistant",
+      "type": "negative",
+      "priority": "high",
+      "preconditions": "Un livre et un membre existent",
+      "steps": [
+        {
+          "action": "POST /loans avec book_id inexistant",
+          "expected": "404"
+        },
+        {
+          "action": "POST /loans avec member_id inexistant",
+          "expected": "404"
+        }
+      ],
+      "expected_result": "404"
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+.venv
+.git
+reports
+prompts
+tests
+cases
+requirements
+.mutmut-cache
+html
+__pycache__

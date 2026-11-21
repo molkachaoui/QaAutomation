@@ -1,0 +1,51 @@
+{
+  "requirement_id": "REQ-10",
+  "cases": [
+    {
+      "id": "TC-REQ-10-01",
+      "title": "Le 3e emprunt est accepté",
+      "type": "boundary",
+      "priority": "high",
+      "preconditions": "Un membre avec 2 emprunts actifs",
+      "steps": [
+        {
+          "action": "POST /loans",
+          "expected": "201, active_loans=3"
+        }
+      ],
+      "expected_result": "201"
+    },
+    {
+      "id": "TC-REQ-10-02",
+      "title": "Le 4e emprunt est refusé",
+      "type": "boundary",
+      "priority": "high",
+      "preconditions": "Un membre avec 3 emprunts actifs",
+      "steps": [
+        {
+          "action": "POST /loans",
+          "expected": "409"
+        }
+      ],
+      "expected_result": "409"
+    },
+    {
+      "id": "TC-REQ-10-03",
+      "title": "Emprunt possible après un retour",
+      "type": "positive",
+      "priority": "medium",
+      "preconditions": "Un membre avec 3 emprunts actifs",
+      "steps": [
+        {
+          "action": "POST /loans/{id}/return",
+          "expected": "200"
+        },
+        {
+          "action": "POST /loans",
+          "expected": "201"
+        }
+      ],
+      "expected_result": "201"
+    }
+  ]
+}

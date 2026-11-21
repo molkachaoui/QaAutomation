@@ -1,0 +1,113 @@
+name: Pipeline QA piloté par IA
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      regenerate:
+        description: "Régénérer cas et tests via le LLM (secret ANTHROPIC_API_KEY requis)"
+        type: boolean
+        default: false
+      mutation:
+        description: "Calculer le score de mutation"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.12"
+  BASE_URL: http://localhost:5000
+
+jobs:
+  qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      ANTHROPIC_MODEL: ${{ vars.ANTHROPIC_MODEL || 'claude-opus-5-5' }}
+      QASE_API_TOKEN: ${{ secrets.QASE_API_TOKEN }}
+      QASE_PROJECT_CODE: ${{ vars.QASE_PROJECT_CODE }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+
+      - name: Installer les dépendances
+        run: pip install -r requirements.txt
+
+      - name: "1+3. Génération LLM (optionnelle)"
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.regenerate }}
+        run: |
+          python -m pipeline.generate_cases
+          python -m pipeline.generate_tests
+
+      - name: "2. Export des cas vers Qase"
+        run: python -m pipeline.export_cases
+
+      - name: "3b. Contrôle des tests générés (taux exécutable)"
+        run: python -m pipeline.generate_tests --check
+
+      - name: "4a. Démarrer l'API (Docker)"
+        run: |
+          docker compose up -d --build
+          python -c "from run_demo import wait_health; wait_health('${BASE_URL}')"
+
+      - name: "4b. Tests de bout en bout contre le conteneur"
+        id: e2e
+        continue-on-error: true
+        run: python -m pytest tests -q --junitxml=reports/junit.xml
+
+      - name: "4c. Tests en processus + couverture"
+        continue-on-error: true
+        env:
+          BASE_URL: ""
+          QA_RESULTS_FILE: reports/results-coverage.json
+        run: >
+          python -m pytest tests -q --cov=app --cov-branch
+          --cov-report=json:reports/coverage.json --cov-report=xml:reports/coverage.xml
+          --cov-report=term
+
+      - name: "5. Tests de mutation (mutmut)"
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.mutation }}
+        continue-on-error: true
+        env:
+          BASE_URL: ""
+        run: |
+          python -m mutmut run --no-progress || true
+          python -m mutmut results > reports/mutmut-results.txt || true
+
+      - name: "6. Rapport"
+        if: always()
+        run: |
+          python -m pipeline.report
+          cat reports/summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: "7. Publier les résultats dans Qase"
+        if: always()
+        run: python -m pipeline.push_results
+
+      - name: Journaux de l'API
+        if: always()
+        run: docker compose logs api > reports/api.log 2>&1; docker compose down
+
+      - name: Archiver le rapport
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapport-qa
+          path: |
+            reports/
+            prompts/log/
+            prompts/prompt_log.jsonl
+          if-no-files-found: warn
+
+      - name: Échouer si des tests ont échoué
+        if: steps.e2e.outcome == 'failure'
+        run: exit 1

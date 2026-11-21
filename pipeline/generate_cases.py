@@ -1,0 +1,81 @@
+"""Étape 1 : exigences (requirements/*.md) -> cas de test JSON (cases/*.json) via LLM.
+
+Usage :
+    python -m pipeline.generate_cases            # toutes les exigences
+    python -m pipeline.generate_cases REQ-08     # une seule exigence
+Sans ANTHROPIC_API_KEY, l'étape est ignorée et les cas versionnés sont conservés.
+"""
+import json
+import os
+import sys
+
+from .common import (API_CONTRACT, CASES_DIR, call_llm, extract_json, load_dotenv,
+                     load_template, requirements)
+
+VALID_TYPES = {"positive", "negative", "boundary"}
+VALID_PRIORITIES = {"high", "medium", "low"}
+
+
+def validate_cases(req_id, data):
+    """Vérifie la structure produite par le LLM ; lève ValueError si invalide."""
+    if data.get("requirement_id") != req_id:
+        raise ValueError(f"requirement_id attendu {req_id}")
+    cases = data.get("cases")
+    if not isinstance(cases, list) or not cases:
+        raise ValueError("liste 'cases' vide ou absente")
+    seen = set()
+    for case in cases:
+        for field in ("id", "title", "type", "priority", "steps", "expected_result"):
+            if field not in case:
+                raise ValueError(f"{case.get('id', '?')} : champ '{field}' manquant")
+        if not case["id"].startswith(f"TC-{req_id}-") or case["id"] in seen:
+            raise ValueError(f"identifiant invalide ou dupliqué : {case['id']}")
+        seen.add(case["id"])
+        if case["type"] not in VALID_TYPES or case["priority"] not in VALID_PRIORITIES:
+            raise ValueError(f"{case['id']} : type/priorité invalide")
+        if not case["steps"] or not all("action" in s and "expected" in s for s in case["steps"]):
+            raise ValueError(f"{case['id']} : étapes invalides")
+    return data
+
+
+def generate(req_id, req_text, retries=2):
+    meta, system, user_tpl = load_template("generate_cases.v1")
+    user = user_tpl.format(
+        api_contract=API_CONTRACT.read_text(encoding="utf-8"),
+        requirement_id=req_id,
+        requirement=req_text,
+    )
+    last_error = None
+    for attempt in range(retries + 1):
+        prompt = user if last_error is None else (
+            user + f"\n\nTa réponse précédente était invalide ({last_error}). Corrige-la."
+        )
+        text = call_llm("generate_cases", req_id, meta, system, prompt)
+        try:
+            return validate_cases(req_id, extract_json(text))
+        except (ValueError, json.JSONDecodeError) as exc:
+            last_error = str(exc)
+            print(f"  ! {req_id} tentative {attempt + 1} invalide : {exc}")
+    raise RuntimeError(f"{req_id} : JSON invalide après {retries + 1} tentatives")
+
+
+def main(argv):
+    load_dotenv()
+    if not os.environ.get("ANTHROPIC_API_KEY"):
+        print("ANTHROPIC_API_KEY absente : génération ignorée, cas versionnés conservés.")
+        return 0
+    CASES_DIR.mkdir(exist_ok=True)
+    selected = set(argv)
+    for req_id, text in requirements():
+        if selected and req_id not in selected:
+            continue
+        print(f"-> {req_id}")
+        data = generate(req_id, text)
+        out = CASES_DIR / f"{req_id}.json"
+        out.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        print(f"   {len(data['cases'])} cas -> {out.name}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -1,0 +1,97 @@
+{
+  "requirement_id": "REQ-03",
+  "cases": [
+    {
+      "id": "TC-REQ-03-01",
+      "title": "ISBN de 13 chiffres accepté",
+      "type": "positive",
+      "priority": "high",
+      "preconditions": "Aucune",
+      "steps": [
+        {
+          "action": "POST /books avec un ISBN de 13 chiffres",
+          "expected": "201"
+        }
+      ],
+      "expected_result": "Livre créé"
+    },
+    {
+      "id": "TC-REQ-03-02",
+      "title": "ISBN de 12 ou 14 chiffres refusé",
+      "type": "boundary",
+      "priority": "high",
+      "preconditions": "Aucune",
+      "steps": [
+        {
+          "action": "POST /books avec un ISBN de 12 chiffres",
+          "expected": "400"
+        },
+        {
+          "action": "POST /books avec un ISBN de 14 chiffres",
+          "expected": "400"
+        }
+      ],
+      "expected_result": "400"
+    },
+    {
+      "id": "TC-REQ-03-03",
+      "title": "ISBN contenant des lettres ou tirets refusé",
+      "type": "negative",
+      "priority": "medium",
+      "preconditions": "Aucune",
+      "steps": [
+        {
+          "action": "POST /books avec isbn='978-2-07-04'",
+          "expected": "400"
+        },
+        {
+          "action": "POST /books avec isbn='97820704085AB'",
+          "expected": "400"
+        }
+      ],
+      "expected_result": "400"
+    },
+    {
+      "id": "TC-REQ-03-04",
+      "title": "ISBN fourni comme nombre JSON refusé",
+      "type": "negative",
+      "priority": "low",
+      "preconditions": "Aucune",
+      "steps": [
+        {
+          "action": "POST /books avec isbn=9782070408504 (nombre)",
+          "expected": "400"
+        }
+      ],
+      "expected_result": "400"
+    },
+    {
+      "id": "TC-REQ-03-05",
+      "title": "ISBN dupliqué à la création",
+      "type": "negative",
+      "priority": "high",
+      "preconditions": "Un livre existe avec l'ISBN X",
+      "steps": [
+        {
+          "action": "POST /books avec l'ISBN X",
+          "expected": "409"
+        }
+      ],
+      "expected_result": "409 Conflit"
+    },
+    {
+      "id": "TC-REQ-03-06",
+      "title": "ISBN dupliqué à la modification",
+      "type": "negative",
+      "priority": "medium",
+      "preconditions": "Deux livres A et B existent",
+      "steps": [
+        {
+          "action": "PUT /books/{B} avec l'ISBN de A",
+          "expected": "409"
+        }
+      ],
+      "expected_result": "409 Conflit"
+    }
+  ]
+}

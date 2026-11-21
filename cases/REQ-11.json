@@ -1,0 +1,103 @@
+{
+  "requirement_id": "REQ-11",
+  "cases": [
+    {
+      "id": "TC-REQ-11-01",
+      "title": "Retour à la date d'échéance sans pénalité",
+      "type": "boundary",
+      "priority": "high",
+      "preconditions": "Emprunt du 2026-01-01 (échéance 2026-01-15)",
+      "steps": [
+        {
+          "action": "POST /loans/{id}/return avec returned_at='2026-01-15'",
+          "expected": "200, late_fee=0"
+        }
+      ],
+      "expected_result": "Aucune pénalité"
+    },
+    {
+      "id": "TC-REQ-11-02",
+      "title": "Retour avec 1 jour de retard",
+      "type": "boundary",
+      "priority": "high",
+      "preconditions": "Emprunt du 2026-01-01",
+      "steps": [
+        {
+          "action": "POST /loans/{id}/return avec returned_at='2026-01-16'",
+          "expected": "200, late_fee=0.5"
+        }
+      ],
+      "expected_result": "0,50 €"
+    },
+    {
+      "id": "TC-REQ-11-03",
+      "title": "Retour avec 10 jours de retard",
+      "type": "positive",
+      "priority": "high",
+      "preconditions": "Emprunt du 2026-01-01",
+      "steps": [
+        {
+          "action": "POST /loans/{id}/return avec returned_at='2026-01-25'",
+          "expected": "200, late_fee=5.0, fees_due du membre=5.0"
+        }
+      ],
+      "expected_result": "5,00 € ajoutés aux pénalités"
+    },
+    {
+      "id": "TC-REQ-11-04",
+      "title": "Pénalité plafonnée à 20 €",
+      "type": "boundary",
+      "priority": "high",
+      "preconditions": "Emprunt du 2026-01-01",
+      "steps": [
+        {
+          "action": "POST /loans/{id}/return avec returned_at='2026-03-16' (60 jours de retard)",
+          "expected": "200, late_fee=20.0"
+        }
+      ],
+      "expected_result": "20,00 €"
+    },
+    {
+      "id": "TC-REQ-11-05",
+      "title": "Double retour refusé",
+      "type": "negative",
+      "priority": "high",
+      "preconditions": "Emprunt déjà retourné",
+      "steps": [
+        {
+          "action": "POST /loans/{id}/return",
+          "expected": "409"
+        }
+      ],
+      "expected_result": "409"
+    },
+    {
+      "id": "TC-REQ-11-06",
+      "title": "Retour d'un emprunt inexistant",
+      "type": "negative",
+      "priority": "medium",
+      "preconditions": "Aucune",
+      "steps": [
+        {
+          "action": "POST /loans/999999999/return",
+          "expected": "404"
+        }
+      ],
+      "expected_result": "404"
+    },
+    {
+      "id": "TC-REQ-11-07",
+      "title": "Date de retour antérieure à la date d'emprunt",
+      "type": "negative",
+      "priority": "medium",
+      "preconditions": "Emprunt du 2026-01-10",
+      "steps": [
+        {
+          "action": "POST /loans/{id}/return avec returned_at='2026-01-09'",
+          "expected": "400"
+        }
+      ],
+      "expected_result": "400"
+    }
+  ]
+}

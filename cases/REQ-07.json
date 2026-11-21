@@ -1,0 +1,89 @@
+{
+  "requirement_id": "REQ-07",
+  "cases": [
+    {
+      "id": "TC-REQ-07-01",
+      "title": "Inscrire un membre valide",
+      "type": "positive",
+      "priority": "high",
+      "preconditions": "Aucune",
+      "steps": [
+        {
+          "action": "POST /members avec name et email",
+          "expected": "201, fees_due=0, active_loans=0"
+        }
+      ],
+      "expected_result": "Membre créé"
+    },
+    {
+      "id": "TC-REQ-07-02",
+      "title": "Email normalisé en minuscules",
+      "type": "positive",
+      "priority": "medium",
+      "preconditions": "Aucune",
+      "steps": [
+        {
+          "action": "POST /members avec email en majuscules",
+          "expected": "201, email en minuscules"
+        }
+      ],
+      "expected_result": "Email normalisé"
+    },
+    {
+      "id": "TC-REQ-07-03",
+      "title": "Emails mal formés refusés",
+      "type": "negative",
+      "priority": "high",
+      "preconditions": "Aucune",
+      "steps": [
+        {
+          "action": "POST /members avec 'alice.example.com', 'alice@', 'alice@example'",
+          "expected": "400 pour chaque email"
+        }
+      ],
+      "expected_result": "400"
+    },
+    {
+      "id": "TC-REQ-07-04",
+      "title": "Nom manquant refusé",
+      "type": "negative",
+      "priority": "medium",
+      "preconditions": "Aucune",
+      "steps": [
+        {
+          "action": "POST /members sans name",
+          "expected": "400"
+        }
+      ],
+      "expected_result": "400"
+    },
+    {
+      "id": "TC-REQ-07-05",
+      "title": "Email dupliqué refusé quelle que soit la casse",
+      "type": "negative",
+      "priority": "high",
+      "preconditions": "Un membre existe avec l'email X",
+      "steps": [
+        {
+          "action": "POST /members avec X en majuscules",
+          "expected": "409"
+        }
+      ],
+      "expected_result": "409"
+    },
+    {
+      "id": "TC-REQ-07-06",
+      "title": "Consulter un membre inexistant",
+      "type": "negative",
+      "priority": "low",
+      "preconditions": "Aucune",
+      "steps": [
+        {
+          "action": "GET /members/999999999",
+          "expected": "404"
+        }
+      ],
+      "expected_result": "404"
+    }
+  ]
+}

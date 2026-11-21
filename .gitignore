@@ -1,0 +1,13 @@
+.venv/
+venv/
+__pycache__/
+*.pyc
+.env
+*.db
+.coverage
+.coverage.*
+.mutmut-cache
+html/
+.pytest_cache/
+reports/*
+!reports/.gitkeep

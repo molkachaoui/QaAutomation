@@ -1,0 +1,8 @@
+services:
+  api:
+    build: .
+    image: qa-library-api
+    ports:
+      - "5000:5000"
+    tmpfs:
+      - /data   # base SQLite éphémère : chaque démarrage repart de zéro
