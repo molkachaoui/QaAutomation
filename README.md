@@ -1,15 +1,22 @@
 # Pipeline QA de bout en bout piloté par IA
 
 Projet de synthèse — **Sujet 12**. Le pipeline transforme des exigences rédigées en
-Markdown en cas de test (LLM), les exporte vers un outil de gestion de tests (Qase),
+Markdown en cas de test (LLM gratuit : Groq ou Gemini), les exporte vers un outil de gestion de tests (Qase),
 génère des tests automatisés (LLM), les exécute en intégration continue contre une API
 conteneurisée et produit un rapport de synthèse chiffré.
 
 ```mermaid
 flowchart LR
-    R[requirements/*.md] -->|1. generate_cases<br/>Claude| C[cases/*.json]
+    R[requirements/*.md] --> G1[1. generate_cases] --> C[cases/*.json]
     C -->|2. export_cases| Q[(Qase<br/>suites + cas)]
-    C -->|3. generate_tests<br/>Claude| T[tests/generated/*.py]
+    C --> G3[3. generate_tests] --> T[tests/generated/*.py]
+    G1 -.appel.- LLM
+    G3 -.appel.- LLM
+    subgraph LLM [pipeline/llm.py : couche d'abstraction]
+        direction TB
+        GQ[Groq<br/>Llama 3.3 70B]
+        GM[Gemini<br/>2.5 Flash]
+    end
     T -->|3b. contrôle<br/>compilation + collecte| T
     A[app/ API Flask + SQLite<br/>Docker] --- E
     T -->|4. pytest| E[reports/results.json<br/>coverage.json]
@@ -17,8 +24,9 @@ flowchart LR
     E --> RP[6. report.py<br/>report.html + metrics.json]
     M --> RP
     E -->|7. push_results| Q
-    P[prompts/templates/*.md] -.-> R
-    L[prompts/prompt_log.jsonl] -.journal.- C
+    P[prompts/templates/*.md] -.-> G1
+    P -.-> G3
+    LLM -.journal.-> L[prompts/prompt_log.jsonl]
 ```
 
 ## Démarrage rapide (sans clé API)
@@ -41,7 +49,7 @@ LLM et Qase sont ignorées proprement et le jeu de cas/tests versionné est util
 | `python run_demo.py` | contrôle des tests, exécution + couverture, rapport (~10 s) |
 | `python run_demo.py --mutation` | ajoute le score de mutation (~10 min) |
 | `python run_demo.py --docker` | exécute les tests contre l'API dans Docker |
-| `python run_demo.py --generate` | régénère cas et tests avec Claude (clé requise) |
+| `python run_demo.py --generate` | régénère cas et tests avec le LLM gratuit (clé requise) |
 | `python -m app` | lance l'API seule sur http://localhost:5000 |
 
 Les mêmes étapes existent en cibles `make` (Linux/macOS/WSL) : `make demo`, `make test`,
@@ -53,12 +61,39 @@ Copier `.env.example` en `.env` (jamais versionné) :
 
 | Variable | Usage | Défaut |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | clé de l'API Claude pour les étapes 1 et 3 | — (étapes ignorées) |
-| `ANTHROPIC_MODEL` | modèle utilisé | `claude-opus-5-5` |
-| `ANTHROPIC_EFFORT` | niveau d'effort (`low` … `max`) | `medium` |
+| `LLM_PROVIDER` | fournisseur LLM : `groq` ou `gemini` | `groq` |
+| `GROQ_API_KEY` | clé gratuite Groq (étapes 1 et 3) | — (étapes ignorées) |
+| `GEMINI_API_KEY` | clé gratuite Google AI Studio (si `LLM_PROVIDER=gemini`) | — |
+| `LLM_MODEL` | remplace le modèle par défaut du fournisseur | `llama-3.3-70b-versatile` / `gemini-2.5-flash` |
+| `LLM_TEMPERATURE` | variabilité des réponses (basse = plus reproductible) | `0.2` |
 | `QASE_API_TOKEN` | jeton API Qase | — (export ignoré) |
 | `QASE_PROJECT_CODE` | code du projet Qase (ex. `LIB`) | — |
 | `BASE_URL` | cible des tests ; vide = API démarrée dans le processus pytest | vide |
+
+## Partie IA : un LLM gratuit derrière une couche d'abstraction
+
+Le pipeline n'utilise pas d'agent : il appelle un **LLM gratuit** à deux étapes précises,
+et c'est le code Python qui orchestre, valide et journalise.
+
+- **Fournisseurs** : Groq (défaut, modèles open source Llama, offre gratuite) ou Google
+  Gemini (offre gratuite d'AI Studio). Le choix se fait avec `LLM_PROVIDER`, sans toucher au code.
+- **Couche d'abstraction** : `pipeline/llm.py` expose une seule fonction
+  `complete(system, user, json_mode)`. Les étapes 1 et 3 ne connaissent pas le fournisseur ;
+  ajouter un fournisseur (Mistral, Ollama local…) revient à écrire une classe de plus.
+- **Sans SDK propriétaire** : les deux API sont appelées en HTTP avec `requests`.
+- **Contrôles conservés** : validation de la structure JSON des cas (avec nouvelle tentative),
+  contrôle de compilation des tests générés (avec nouvelle tentative), puis collecte pytest.
+- **Quotas gratuits** : en cas de HTTP 429, l'appel attend puis réessaie automatiquement.
+- **Reproductibilité** : température basse (0,2), prompts versionnés, et chaque appel est
+  journalisé avec le fournisseur, le modèle, la version du prompt et les tokens.
+
+### Obtenir une clé gratuite
+
+- **Groq** : créer un compte sur https://console.groq.com, menu *API Keys* → *Create API Key*.
+- **Gemini** : se connecter avec un compte Google sur https://aistudio.google.com/apikey → *Create API key*.
+
+Coller la clé dans `.env` (`GROQ_API_KEY=...` ou `LLM_PROVIDER=gemini` + `GEMINI_API_KEY=...`),
+puis lancer `python run_demo.py --generate`.
 
 ## Structure du dépôt
 
@@ -71,7 +106,8 @@ docs/api.md          contrat d'API injecté dans les prompts
 prompts/             templates versionnés + journal des appels LLM (voir prompts/README.md)
 cases/               cas de test JSON produits par l'étape 1 (62 cas)
 pipeline/
-  common.py          appel Claude journalisé, chargement des templates
+  llm.py             couche d'abstraction LLM : Groq (défaut) ou Gemini, en HTTP
+  common.py          appel LLM journalisé, chargement des templates
   generate_cases.py  1. exigences -> cas de test (avec validation + nouvelle tentative)
   export_cases.py    2. cas -> Qase (idempotent : une suite par exigence)
   generate_tests.py  3. cas -> tests pytest ; --check calcule le taux exécutable
@@ -134,8 +170,8 @@ du pipeline. Liste complète : `python -m mutmut results` puis `python -m mutmut
 7. publication des résultats dans un run Qase ;
 8. archivage de `reports/` et du journal des prompts comme artefact `rapport-qa`.
 
-Secrets du dépôt : `ANTHROPIC_API_KEY`, `QASE_API_TOKEN`.
-Variables du dépôt : `QASE_PROJECT_CODE`, `ANTHROPIC_MODEL` (facultative).
+Secrets du dépôt : `GROQ_API_KEY` (ou `GEMINI_API_KEY`), `QASE_API_TOKEN`.
+Variables du dépôt : `QASE_PROJECT_CODE`, `LLM_PROVIDER`, `LLM_MODEL` (facultatives).
 
 ## Reproductibilité
 

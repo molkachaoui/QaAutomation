@@ -3,12 +3,12 @@
 Usage :
     python -m pipeline.generate_cases            # toutes les exigences
     python -m pipeline.generate_cases REQ-08     # une seule exigence
-Sans ANTHROPIC_API_KEY, l'étape est ignorée et les cas versionnés sont conservés.
+Sans clé LLM (GROQ_API_KEY ou GEMINI_API_KEY selon LLM_PROVIDER), l'étape est ignorée et les cas versionnés sont conservés.
 """
 import json
-import os
 import sys
 
+from . import llm
 from .common import (API_CONTRACT, CASES_DIR, call_llm, extract_json, load_dotenv,
                      load_template, requirements)
 
@@ -50,7 +50,7 @@ def generate(req_id, req_text, retries=2):
         prompt = user if last_error is None else (
             user + f"\n\nTa réponse précédente était invalide ({last_error}). Corrige-la."
         )
-        text = call_llm("generate_cases", req_id, meta, system, prompt)
+        text = call_llm("generate_cases", req_id, meta, system, prompt, json_mode=True)
         try:
             return validate_cases(req_id, extract_json(text))
         except (ValueError, json.JSONDecodeError) as exc:
@@ -61,8 +61,8 @@ def generate(req_id, req_text, retries=2):
 
 def main(argv):
     load_dotenv()
-    if not os.environ.get("ANTHROPIC_API_KEY"):
-        print("ANTHROPIC_API_KEY absente : génération ignorée, cas versionnés conservés.")
+    if not llm.is_configured():
+        print(f"{llm.missing_key_message()} : génération ignorée, cas versionnés conservés.")
         return 0
     CASES_DIR.mkdir(exist_ok=True)
     selected = set(argv)

@@ -16,7 +16,8 @@ import sys
 from collections import defaultdict
 from datetime import datetime
 
-from .common import CASES_DIR, PROMPT_LOG, REPORTS_DIR, REQ_DIR, ROOT
+from . import llm
+from .common import CASES_DIR, PROMPT_LOG, REPORTS_DIR, REQ_DIR, ROOT, load_dotenv
 
 
 def _load(path, default=None):
@@ -52,7 +53,8 @@ def mutation_stats():
 
 def prompt_stats():
     if not PROMPT_LOG.exists():
-        return {"calls": 0, "input_tokens": 0, "output_tokens": 0, "by_step": {}, "models": []}
+        return {"calls": 0, "input_tokens": 0, "output_tokens": 0, "by_step": {}, "models": [],
+                "providers": []}
     records = [json.loads(l) for l in PROMPT_LOG.read_text(encoding="utf-8").splitlines() if l.strip()]
     by_step = defaultdict(int)
     for r in records:
@@ -63,7 +65,17 @@ def prompt_stats():
         "output_tokens": sum(r.get("output_tokens") or 0 for r in records),
         "by_step": dict(by_step),
         "models": sorted({r.get("model", "?") for r in records}),
+        "providers": sorted({r.get("provider", "?") for r in records}),
     }
+
+
+def _llm_config():
+    """Fournisseur/modèle configurés (couche d'abstraction pipeline/llm.py)."""
+    try:
+        p = llm.provider()
+    except llm.LLMError as exc:
+        return str(exc)
+    return f"{p.name} / {os.environ.get('LLM_MODEL') or p.default_model}"
 
 
 def git_commit():
@@ -75,6 +87,7 @@ def git_commit():
 
 
 def build():
+    load_dotenv()
     results = _load(REPORTS_DIR / "results.json")
     if results is None:
         sys.exit("reports/results.json introuvable : lancez d'abord les tests (make test).")
@@ -138,6 +151,7 @@ def build():
         "requirements": len(requirements),
         "cases": all_cases,
         "llm": prompt_stats(),
+        "llm_config": _llm_config(),
     }
     REPORTS_DIR.mkdir(exist_ok=True)
     (REPORTS_DIR / "metrics.json").write_text(json.dumps(metrics, ensure_ascii=False, indent=2),
@@ -248,7 +262,8 @@ pre{{white-space:pre-wrap;font-size:.8rem;color:var(--muted)}}.muted-text{{color
 </style></head><body><main>
 <h1>Rapport du pipeline QA piloté par IA</h1>
 <div class="meta">API Bibliothèque · commit <code>{esc(m['commit'])}</code> · cible
-<code>{esc(str(m['target']))}</code> · généré le {esc(m['generated_at'])}</div>
+<code>{esc(str(m['target']))}</code> · LLM <code>{esc(m['llm_config'])}</code> ·
+généré le {esc(m['generated_at'])}</div>
 <div class="tiles">{tiles_html}</div>
 
 <h2>Traçabilité exigences → cas de test → résultats</h2>
@@ -273,6 +288,7 @@ pre{{white-space:pre-wrap;font-size:.8rem;color:var(--muted)}}.muted-text{{color
 <div class="card"><b>Appels LLM journalisés</b><table>
 <tr><td>Appels</td><td>{llm['calls']}</td></tr>
 <tr><td>Tokens entrée / sortie</td><td>{llm['input_tokens']} / {llm['output_tokens']}</td></tr>
+<tr><td>Fournisseur</td><td>{esc(', '.join(llm['providers']) or 'n/d')}</td></tr>
 <tr><td>Modèles</td><td>{esc(', '.join(llm['models']) or 'n/d')}</td></tr></table></div>
 </div>
 </main></body></html>

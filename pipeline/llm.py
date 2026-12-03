@@ -1,0 +1,135 @@
+"""Couche d'abstraction LLM : un seul point d'entrée, plusieurs fournisseurs gratuits.
+
+Le reste du pipeline n'appelle que `complete(system, user, json_mode)` et ne connaît
+pas le fournisseur. Choix par variable d'environnement :
+
+    LLM_PROVIDER=groq    (défaut)  clé GROQ_API_KEY    https://console.groq.com/keys
+    LLM_PROVIDER=gemini            clé GEMINI_API_KEY  https://aistudio.google.com/apikey
+    LLM_MODEL=...                  remplace le modèle par défaut du fournisseur
+
+Les deux API sont appelées en HTTP avec `requests` (aucun SDK propriétaire).
+Température basse pour limiter la variabilité, et nouvelle tentative automatique
+quand le quota gratuit renvoie HTTP 429.
+"""
+from __future__ import annotations
+
+import os
+import time
+from dataclasses import dataclass
+
+import requests
+
+TEMPERATURE = float(os.environ.get("LLM_TEMPERATURE", "0.2"))
+MAX_RETRIES = 5
+
+
+@dataclass
+class LLMResponse:
+    text: str
+    provider: str
+    model: str
+    input_tokens: int | None
+    output_tokens: int | None
+    finish_reason: str | None
+
+
+class LLMError(RuntimeError):
+    pass
+
+
+def _post_with_retry(url, headers, payload):
+    """POST avec attente/réessai sur 429 (quota gratuit) et 5xx."""
+    for attempt in range(MAX_RETRIES):
+        resp = requests.post(url, headers=headers, json=payload, timeout=120)
+        if resp.status_code == 429 or resp.status_code >= 500:
+            wait = float(resp.headers.get("retry-after", 0) or 0) or 2 ** (attempt + 2)
+            print(f"  … HTTP {resp.status_code}, nouvel essai dans {wait:.0f} s")
+            time.sleep(min(wait, 60))
+            continue
+        if resp.status_code >= 400:
+            raise LLMError(f"HTTP {resp.status_code} : {resp.text[:400]}")
+        return resp.json()
+    raise LLMError(f"Échec après {MAX_RETRIES} tentatives (quota ou serveur indisponible)")
+
+
+class GroqProvider:
+    """Groq : API compatible OpenAI, modèles open source (Llama), offre gratuite."""
+    name = "groq"
+    key_env = "GROQ_API_KEY"
+    default_model = "llama-3.3-70b-versatile"
+    url = "https://api.groq.com/openai/v1/chat/completions"
+
+    def complete(self, model, system, user, json_mode):
+        payload = {
+            "model": model,
+            "temperature": TEMPERATURE,
+            "max_tokens": 8000,
+            "messages": [{"role": "system", "content": system},
+                         {"role": "user", "content": user}],
+        }
+        if json_mode:
+            payload["response_format"] = {"type": "json_object"}
+        data = _post_with_retry(self.url, {"Authorization": f"Bearer {os.environ[self.key_env]}"},
+                                payload)
+        choice = data["choices"][0]
+        usage = data.get("usage", {})
+        return LLMResponse(choice["message"]["content"] or "", self.name, data.get("model", model),
+                           usage.get("prompt_tokens"), usage.get("completion_tokens"),
+                           choice.get("finish_reason"))
+
+
+class GeminiProvider:
+    """Google Gemini (AI Studio) : offre gratuite avec quota par minute et par jour."""
+    name = "gemini"
+    key_env = "GEMINI_API_KEY"
+    default_model = "gemini-2.5-flash"
+    url = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+
+    def complete(self, model, system, user, json_mode):
+        config = {"temperature": TEMPERATURE, "maxOutputTokens": 8192}
+        if json_mode:
+            config["responseMimeType"] = "application/json"
+        payload = {
+            "systemInstruction": {"parts": [{"text": system}]},
+            "contents": [{"role": "user", "parts": [{"text": user}]}],
+            "generationConfig": config,
+        }
+        data = _post_with_retry(self.url.format(model=model),
+                                {"x-goog-api-key": os.environ[self.key_env]}, payload)
+        candidates = data.get("candidates") or []
+        if not candidates:
+            raise LLMError(f"Réponse vide de Gemini : {data.get('promptFeedback')}")
+        parts = candidates[0].get("content", {}).get("parts", [])
+        usage = data.get("usageMetadata", {})
+        return LLMResponse("".join(p.get("text", "") for p in parts), self.name,
+                           data.get("modelVersion", model), usage.get("promptTokenCount"),
+                           usage.get("candidatesTokenCount"), candidates[0].get("finishReason"))
+
+
+PROVIDERS = {p.name: p for p in (GroqProvider(), GeminiProvider())}
+
+
+def provider():
+    name = os.environ.get("LLM_PROVIDER", "groq").lower()
+    if name not in PROVIDERS:
+        raise LLMError(f"LLM_PROVIDER inconnu : {name} (valeurs : {', '.join(PROVIDERS)})")
+    return PROVIDERS[name]
+
+
+def is_configured():
+    """Vrai si la clé du fournisseur choisi est définie."""
+    try:
+        return bool(os.environ.get(provider().key_env))
+    except LLMError:
+        return False
+
+
+def missing_key_message():
+    p = provider()
+    return f"{p.key_env} absente (LLM_PROVIDER={p.name})"
+
+
+def complete(system, user, json_mode=False):
+    p = provider()
+    model = os.environ.get("LLM_MODEL") or p.default_model
+    return p.complete(model, system, user, json_mode)

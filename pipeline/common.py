@@ -7,6 +7,8 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+from . import llm
+
 ROOT = Path(__file__).resolve().parent.parent
 REQ_DIR = ROOT / "requirements"
 CASES_DIR = ROOT / "cases"
@@ -17,9 +19,6 @@ LOG_DIR = PROMPTS_DIR / "log"
 PROMPT_LOG = PROMPTS_DIR / "prompt_log.jsonl"
 REPORTS_DIR = ROOT / "reports"
 API_CONTRACT = ROOT / "docs" / "api.md"
-
-DEFAULT_MODEL = "claude-opus-5-5"
-
 
 def load_dotenv():
     """Charge un fichier .env minimal (clé=valeur) s'il existe."""
@@ -53,60 +52,35 @@ def load_template(name):
     return meta, system, user
 
 
-def _client():
-    try:
-        import anthropic
-    except ImportError as exc:  # pragma: no cover
-        raise SystemExit("Le paquet 'anthropic' est requis : pip install anthropic") from exc
-    return anthropic.Anthropic()
+def call_llm(step, item_id, template_meta, system, user, json_mode=False):
+    """Appelle le LLM configuré (pipeline/llm.py) et journalise l'appel complet.
 
-
-def call_llm(step, item_id, template_meta, system, user, max_tokens=32000):
-    """Appelle Claude et journalise l'appel complet (prompt, réponse, usage, durée).
-
-    Le modèle est configurable via ANTHROPIC_MODEL ; la clé est lue dans
-    ANTHROPIC_API_KEY par le SDK.
+    Le fournisseur (Groq, Gemini) et le modèle sont choisis par variables
+    d'environnement ; ce module ne dépend d'aucun fournisseur en particulier.
     """
-    model = os.environ.get("ANTHROPIC_MODEL", DEFAULT_MODEL)
-    effort = os.environ.get("ANTHROPIC_EFFORT", "medium")
-    client = _client()
     started = time.time()
-    kwargs = dict(
-        model=model,
-        max_tokens=max_tokens,
-        system=system,
-        messages=[{"role": "user", "content": user}],
-        output_config={"effort": effort},
-    )
-    # Repli serveur en cas de refus de sécurité (désactivable : ANTHROPIC_FALLBACKS=0)
-    if os.environ.get("ANTHROPIC_FALLBACKS", "1") == "1":
-        kwargs.update(betas=["server-side-fallback-2026-07-01"], fallbacks="default")
-    with client.beta.messages.stream(**kwargs) as stream:
-        message = stream.get_final_message()
+    response = llm.complete(system, user, json_mode=json_mode)
     duration = round(time.time() - started, 2)
-    if message.stop_reason == "refusal":
-        raise RuntimeError(f"{step}/{item_id} : requête refusée par le modèle")
-    text = "".join(b.text for b in message.content if b.type == "text")
     record = {
         "timestamp": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "step": step,
         "item": item_id,
         "template": template_meta["file"],
         "template_version": template_meta.get("version"),
-        "model": message.model,
-        "effort": effort,
+        "provider": response.provider,
+        "model": response.model,
+        "temperature": llm.TEMPERATURE,
         "prompt_sha256": hashlib.sha256((system + user).encode()).hexdigest()[:16],
-        "input_tokens": message.usage.input_tokens,
-        "output_tokens": message.usage.output_tokens,
+        "input_tokens": response.input_tokens,
+        "output_tokens": response.output_tokens,
         "duration_s": duration,
-        "stop_reason": message.stop_reason,
-        "source": "api",
+        "finish_reason": response.finish_reason,
     }
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")[:-3]
     detail = LOG_DIR / f"{stamp}_{step}_{item_id}.json"
     detail.write_text(
-        json.dumps({**record, "system": system, "user": user, "response": text},
+        json.dumps({**record, "system": system, "user": user, "response": response.text},
                    ensure_ascii=False, indent=2),
         encoding="utf-8",
     )
@@ -116,7 +90,7 @@ def call_llm(step, item_id, template_meta, system, user, max_tokens=32000):
         record["detail_file"] = str(detail)
     with PROMPT_LOG.open("a", encoding="utf-8") as fh:
         fh.write(json.dumps(record, ensure_ascii=False) + "\n")
-    return text
+    return response.text
 
 
 def extract_json(text):
@@ -128,6 +102,6 @@ def extract_json(text):
 
 
 def strip_code_fences(text):
-    text = text.strip()
-    fence = re.match(r"^```(?:python)?\s*\n(.*?)\n```\s*$", text, re.S)
-    return fence.group(1) if fence else text
+    """Renvoie le code d'une réponse : premier bloc ``` s'il y en a un, sinon le texte."""
+    fence = re.search(r"```(?:python|py)?[ \t]*\n(.*?)\n```", text, re.S)
+    return fence.group(1) if fence else text.strip()

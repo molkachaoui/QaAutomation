@@ -8,11 +8,11 @@ Usage :
     python -m pipeline.generate_tests --check    # vérifie seulement les tests existants
 """
 import json
-import os
 import re
 import subprocess
 import sys
 
+from . import llm
 from .common import (API_CONTRACT, CASES_DIR, REPORTS_DIR, ROOT, TESTS_DIR, call_llm,
                      load_dotenv, load_template, strip_code_fences)
 
@@ -21,7 +21,7 @@ def module_name(req_id):
     return req_id.lower().replace("-", "_")
 
 
-def generate(req_id, cases):
+def generate(req_id, cases, retries=1):
     meta, system, user_tpl = load_template("generate_tests.v1")
     user = user_tpl.format(
         api_contract=API_CONTRACT.read_text(encoding="utf-8"),
@@ -29,7 +29,17 @@ def generate(req_id, cases):
         cases_json=json.dumps(cases, ensure_ascii=False, indent=2),
         module=module_name(req_id),
     )
-    code = strip_code_fences(call_llm("generate_tests", req_id, meta, system, user))
+    prompt = user
+    for attempt in range(retries + 1):
+        code = strip_code_fences(call_llm("generate_tests", req_id, meta, system, prompt))
+        try:
+            compile(code, f"test_{module_name(req_id)}.py", "exec")
+            break
+        except SyntaxError as exc:
+            # contrôle de compilation : on renvoie l'erreur au modèle une fois
+            print(f"  ! {req_id} tentative {attempt + 1} : erreur de syntaxe ligne {exc.lineno}")
+            prompt = (user + f"\n\nTon code précédent ne compile pas ({exc.msg}, ligne "
+                      f"{exc.lineno}). Renvoie le fichier complet corrigé.")
     out = TESTS_DIR / f"test_{module_name(req_id)}.py"
     out.write_text(code.rstrip() + "\n", encoding="utf-8")
     return out
@@ -80,8 +90,8 @@ def check_all():
 def main(argv):
     load_dotenv()
     if "--check" not in argv:
-        if not os.environ.get("ANTHROPIC_API_KEY"):
-            print("ANTHROPIC_API_KEY absente : génération ignorée, tests versionnés conservés.")
+        if not llm.is_configured():
+            print(f"{llm.missing_key_message()} : génération ignorée, tests versionnés conservés.")
         else:
             selected = {a for a in argv if not a.startswith("--")}
             for case_file in sorted(CASES_DIR.glob("REQ-*.json")):
