@@ -34,7 +34,10 @@ class LLMResponse:
 
 
 class LLMError(RuntimeError):
-    pass
+    def __init__(self, message, status=None, body=""):
+        super().__init__(message)
+        self.status = status
+        self.body = body
 
 
 def _post_with_retry(url, headers, payload):
@@ -47,19 +50,48 @@ def _post_with_retry(url, headers, payload):
             time.sleep(min(wait, 60))
             continue
         if resp.status_code >= 400:
-            raise LLMError(f"HTTP {resp.status_code} : {resp.text[:400]}")
+            raise LLMError(f"HTTP {resp.status_code} : {resp.text[:400]}",
+                           status=resp.status_code, body=resp.text)
         return resp.json()
     raise LLMError(f"Échec après {MAX_RETRIES} tentatives (quota ou serveur indisponible)")
 
 
 class GroqProvider:
-    """Groq : API compatible OpenAI, modèles open source (Llama), offre gratuite."""
+    """Groq : API compatible OpenAI, modèles open source, offre gratuite.
+
+    Les modèles proposés changent avec le temps et selon le compte : si le modèle demandé
+    est introuvable (HTTP 404 model_not_found), on choisit automatiquement le premier
+    modèle disponible de la liste de préférence, d'après GET /models.
+    """
     name = "groq"
     key_env = "GROQ_API_KEY"
     default_model = "llama-3.3-70b-versatile"
-    url = "https://api.groq.com/openai/v1/chat/completions"
+    preferred = ["llama-3.3-70b-versatile", "openai/gpt-oss-120b", "openai/gpt-oss-20b",
+                 "llama-3.1-8b-instant"]
+    base = "https://api.groq.com/openai/v1"
+    _resolved = {}
 
-    def complete(self, model, system, user, json_mode):
+    def _headers(self):
+        return {"Authorization": f"Bearer {os.environ[self.key_env]}"}
+
+    def available_models(self):
+        resp = requests.get(f"{self.base}/models", headers=self._headers(), timeout=30)
+        if resp.status_code >= 400:
+            raise LLMError(f"HTTP {resp.status_code} : {resp.text[:400]}", status=resp.status_code)
+        excluded = ("whisper", "guard", "tts", "playai", "orpheus", "compound", "prompt-guard")
+        return sorted(m["id"] for m in resp.json().get("data", [])
+                      if m.get("active", True) and not any(x in m["id"] for x in excluded))
+
+    def _fallback_model(self, missing):
+        available = self.available_models()
+        for candidate in self.preferred:
+            if candidate in available and candidate != missing:
+                return candidate
+        if not available:
+            raise LLMError("Aucun modèle de texte disponible pour cette clé Groq")
+        return available[0]
+
+    def _call(self, model, system, user, json_mode):
         payload = {
             "model": model,
             "temperature": TEMPERATURE,
@@ -69,8 +101,27 @@ class GroqProvider:
         }
         if json_mode:
             payload["response_format"] = {"type": "json_object"}
-        data = _post_with_retry(self.url, {"Authorization": f"Bearer {os.environ[self.key_env]}"},
-                                payload)
+        return _post_with_retry(f"{self.base}/chat/completions", self._headers(), payload)
+
+    def complete(self, model, system, user, json_mode):
+        model = self._resolved.get(model, model)
+        try:
+            data = self._call(model, system, user, json_mode)
+        except LLMError as exc:
+            if exc.status == 400 and json_mode and "response_format" in exc.body:
+                # modèle sans mode JSON : le prompt exige déjà du JSON, extract_json suffit
+                data = self._call(model, system, user, json_mode=False)
+                return self._to_response(data, model)
+            if exc.status != 404 or "model" not in exc.body:
+                raise
+            replacement = self._fallback_model(model)
+            print(f"  ! modèle {model} indisponible pour cette clé : utilisation de {replacement}")
+            self._resolved[model] = replacement
+            model = replacement
+            data = self._call(model, system, user, json_mode)
+        return self._to_response(data, model)
+
+    def _to_response(self, data, model):
         choice = data["choices"][0]
         usage = data.get("usage", {})
         return LLMResponse(choice["message"]["content"] or "", self.name, data.get("model", model),
@@ -133,3 +184,17 @@ def complete(system, user, json_mode=False):
     p = provider()
     model = os.environ.get("LLM_MODEL") or p.default_model
     return p.complete(model, system, user, json_mode)
+
+
+if __name__ == "__main__":
+    # Diagnostic : python -m pipeline.llm  -> fournisseur, modèle et modèles disponibles
+    from .common import load_dotenv
+
+    load_dotenv()
+    p = provider()
+    print(f"Fournisseur : {p.name} ; modèle configuré : {os.environ.get('LLM_MODEL') or p.default_model}")
+    if not is_configured():
+        raise SystemExit(missing_key_message())
+    if hasattr(p, "available_models"):
+        print("Modèles disponibles :", ", ".join(p.available_models()))
+    print("Test :", complete("Réponds en un mot.", "Dis OK").text.strip()[:50])
