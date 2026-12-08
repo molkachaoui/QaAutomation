@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% block title %}Appel LLM{% endblock %}
+{% block content %}
+<p class="sub"><a href="/journal">← Journal des prompts</a></p>
+<h1>{{ e.step }} · {{ e.item }}</h1>
+<div class="card"><dl class="kv">
+<dt>Date</dt><dd>{{ e.timestamp }}</dd><dt>Prompt</dt><dd><code>{{ e.template }}</code> (version {{ e.template_version }})</dd>
+<dt>Fournisseur / modèle</dt><dd>{{ e.provider }} / <code>{{ e.model }}</code></dd>
+<dt>Tokens</dt><dd>{{ e.input_tokens }} en entrée, {{ e.output_tokens }} en sortie</dd>
+<dt>Durée</dt><dd>{{ e.duration_s }} s</dd><dt>Fin</dt><dd>{{ e.finish_reason }}</dd></dl></div>
+<h2>Prompt système</h2><pre class="code">{{ e.system }}</pre>
+<h2>Prompt utilisateur</h2><pre class="code">{{ e.user }}</pre>
+<h2>Réponse du modèle</h2><pre class="code">{{ e.response }}</pre>
+{% endblock %}

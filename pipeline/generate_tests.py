@@ -94,12 +94,19 @@ def main(argv):
             print(f"{llm.missing_key_message()} : génération ignorée, tests versionnés conservés.")
         else:
             selected = {a for a in argv if not a.startswith("--")}
+            failed = []
             for case_file in sorted(CASES_DIR.glob("REQ-*.json")):
                 req_id = case_file.stem
                 if selected and req_id not in selected:
                     continue
                 cases = json.loads(case_file.read_text(encoding="utf-8"))
-                print(f"-> {req_id} : {generate(req_id, cases).name}")
+                try:
+                    print(f"-> {req_id} : {generate(req_id, cases).name}")
+                except llm.LLMError as exc:
+                    print(f"   ÉCHEC {req_id} : {str(exc)[:300]}")
+                    failed.append(req_id)
+            if failed:
+                print(f"Relancer seulement : python -m pipeline.generate_tests {' '.join(failed)}")
     check_all()
     return 0
 

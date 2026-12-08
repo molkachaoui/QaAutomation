@@ -3,77 +3,119 @@
   "cases": [
     {
       "id": "TC-REQ-12-01",
-      "title": "Emprunt refusé au-delà de 10 € de pénalités",
-      "type": "negative",
+      "title": "Emprunt autorisé avec frais exactement à 10,00 €",
+      "type": "positive",
       "priority": "high",
-      "preconditions": "Membre avec 10,50 € de pénalités",
+      "preconditions": "Membre créé avec fees_due = 10.00 via POST /members puis mise à jour avec PUT /members/{id} pour fixer fees_due à 10.00",
       "steps": [
         {
-          "action": "POST /loans",
-          "expected": "409"
+          "action": "POST /loans {\"book_id\": <valid_book_id>, \"member_id\": <member_id>}",
+          "expected": "Réponse 201, le corps contient l'objet emprunt créé"
         }
       ],
-      "expected_result": "409"
+      "expected_result": "Le prêt est accepté car les pénalités sont exactement 10,00 €"
     },
     {
       "id": "TC-REQ-12-02",
-      "title": "Emprunt autorisé avec exactement 10 € de pénalités",
-      "type": "boundary",
+      "title": "Blocage d'emprunt quand fees_due > 10,00 €",
+      "type": "negative",
       "priority": "high",
-      "preconditions": "Membre avec 10,00 € de pénalités",
+      "preconditions": "Membre créé puis fees_due mis à 12.34 via PUT /members/{id}",
       "steps": [
         {
-          "action": "POST /loans",
-          "expected": "201"
+          "action": "POST /loans {\"book_id\": <valid_book_id>, \"member_id\": <member_id>}",
+          "expected": "Réponse 409, corps {\"error\": \"member has unpaid fees exceeding limit\"}"
         }
       ],
-      "expected_result": "201"
+      "expected_result": "Le prêt est refusé avec code 409"
     },
     {
       "id": "TC-REQ-12-03",
-      "title": "Paiement partiel des pénalités",
+      "title": "Paiement partiel réduit fees_due mais reste > 10,00 €",
       "type": "positive",
-      "priority": "high",
-      "preconditions": "Membre avec 5,00 € de pénalités",
+      "priority": "medium",
+      "preconditions": "Membre avec fees_due = 15.00",
       "steps": [
         {
-          "action": "POST /members/{id}/payments avec amount=2",
-          "expected": "200, fees_due=3.0"
+          "action": "POST /members/{id}/payments {\"amount\": 3.00}",
+          "expected": "Réponse 200, le corps du membre montre fees_due = 12.00"
         }
       ],
-      "expected_result": "Pénalités réduites"
+      "expected_result": "fees_due diminue à 12.00, l'emprunt reste bloqué"
     },
     {
       "id": "TC-REQ-12-04",
-      "title": "Montants de paiement invalides",
-      "type": "negative",
-      "priority": "medium",
-      "preconditions": "Membre avec 5,00 € de pénalités",
+      "title": "Paiement amène fees_due à 10,00 € et rend l'emprunt possible",
+      "type": "boundary",
+      "priority": "high",
+      "preconditions": "Membre avec fees_due = 13.00",
       "steps": [
         {
-          "action": "POST /members/{id}/payments avec amount=0, -1, 'abc', 6",
-          "expected": "400 pour chaque montant"
+          "action": "POST /members/{id}/payments {\"amount\": 3.00}",
+          "expected": "Réponse 200, fees_due = 10.00"
+        },
+        {
+          "action": "POST /loans {\"book_id\": <valid_book_id>, \"member_id\": <member_id>}",
+          "expected": "Réponse 201, emprunt créé"
         }
       ],
-      "expected_result": "400"
+      "expected_result": "Après paiement, le membre peut emprunter"
     },
     {
       "id": "TC-REQ-12-05",
-      "title": "Emprunt de nouveau possible après paiement",
-      "type": "positive",
-      "priority": "medium",
-      "preconditions": "Membre avec 10,50 € de pénalités",
+      "title": "Montant de paiement nul rejeté",
+      "type": "negative",
+      "priority": "low",
+      "preconditions": "Membre avec fees_due = 5.00",
       "steps": [
         {
-          "action": "POST /members/{id}/payments avec amount=0.5",
-          "expected": "200, fees_due=10.0"
-        },
-        {
-          "action": "POST /loans",
-          "expected": "201"
+          "action": "POST /members/{id}/payments {\"amount\": 0}",
+          "expected": "Réponse 400, corps {\"error\": \"amount must be > 0\"}"
         }
       ],
-      "expected_result": "201"
+      "expected_result": "Le paiement est refusé car le montant est nul"
+    },
+    {
+      "id": "TC-REQ-12-06",
+      "title": "Montant de paiement négatif rejeté",
+      "type": "negative",
+      "priority": "low",
+      "preconditions": "Membre avec fees_due = 8.00",
+      "steps": [
+        {
+          "action": "POST /members/{id}/payments {\"amount\": -5}",
+          "expected": "Réponse 400, corps {\"error\": \"amount must be > 0\"}"
+        }
+      ],
+      "expected_result": "Le paiement est refusé car le montant est négatif"
+    },
+    {
+      "id": "TC-REQ-12-07",
+      "title": "Montant de paiement supérieur aux frais dus rejeté",
+      "type": "negative",
+      "priority": "medium",
+      "preconditions": "Membre avec fees_due = 7.50",
+      "steps": [
+        {
+          "action": "POST /members/{id}/payments {\"amount\": 10}",
+          "expected": "Réponse 400, corps {\"error\": \"amount exceeds fees due\"}"
+        }
+      ],
+      "expected_result": "Le paiement est refusé car le montant dépasse les frais dus"
+    },
+    {
+      "id": "TC-REQ-12-08",
+      "title": "Montant de paiement non numérique rejeté",
+      "type": "negative",
+      "priority": "low",
+      "preconditions": "Membre avec fees_due = 4.00",
+      "steps": [
+        {
+          "action": "POST /members/{id}/payments {\"amount\": \"five\"}",
+          "expected": "Réponse 400, corps {\"error\": \"amount must be a number\"}"
+        }
+      ],
+      "expected_result": "Le paiement est refusé car le montant n'est pas numérique"
     }
   ]
 }

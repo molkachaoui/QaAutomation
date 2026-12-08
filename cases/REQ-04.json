@@ -3,81 +3,101 @@
   "cases": [
     {
       "id": "TC-REQ-04-01",
-      "title": "Valeurs limites 1 et 50 acceptées",
+      "title": "Création d'un livre avec total_copies à la limite basse (1)",
       "type": "boundary",
       "priority": "high",
-      "preconditions": "Aucune",
+      "preconditions": "Aucun livre existant avec l'ISBN généré",
       "steps": [
         {
-          "action": "POST /books avec total_copies=1",
-          "expected": "201"
-        },
-        {
-          "action": "POST /books avec total_copies=50",
-          "expected": "201"
+          "action": "POST /books avec json={\"isbn\": unique_isbn(), \"title\": \"Livre min\", \"author\": \"Auteur\", \"total_copies\": 1}",
+          "expected": "Réponse 201, le corps contient le livre avec total_copies=1 et available_copies=1"
         }
       ],
-      "expected_result": "201"
+      "expected_result": "Le livre est créé avec succès, la valeur 1 est acceptée"
     },
     {
       "id": "TC-REQ-04-02",
-      "title": "Valeurs 0 et 51 refusées",
+      "title": "Création d'un livre avec total_copies à la limite haute (50)",
       "type": "boundary",
       "priority": "high",
-      "preconditions": "Aucune",
+      "preconditions": "Aucun livre existant avec l'ISBN généré",
       "steps": [
         {
-          "action": "POST /books avec total_copies=0",
-          "expected": "400"
-        },
-        {
-          "action": "POST /books avec total_copies=51",
-          "expected": "400"
+          "action": "POST /books avec json={\"isbn\": unique_isbn(), \"title\": \"Livre max\", \"author\": \"Auteur\", \"total_copies\": 50}",
+          "expected": "Réponse 201, le corps contient le livre avec total_copies=50 et available_copies=50"
         }
       ],
-      "expected_result": "400"
+      "expected_result": "Le livre est créé avec succès, la valeur 50 est acceptée"
     },
     {
       "id": "TC-REQ-04-03",
-      "title": "Valeurs négative, décimale, chaîne, booléen refusées",
-      "type": "negative",
+      "title": "Création d'un livre avec total_copies valide (25)",
+      "type": "positive",
       "priority": "medium",
-      "preconditions": "Aucune",
+      "preconditions": "Aucun livre existant avec l'ISBN généré",
       "steps": [
         {
-          "action": "POST /books avec total_copies=-1, 2.5, '3', true",
-          "expected": "400 pour chaque valeur"
+          "action": "POST /books avec json={\"isbn\": unique_isbn(), \"title\": \"Livre normal\", \"author\": \"Auteur\", \"total_copies\": 25}",
+          "expected": "Réponse 201, le corps contient le livre avec total_copies=25 et available_copies=25"
         }
       ],
-      "expected_result": "400"
+      "expected_result": "Le livre est créé correctement avec un nombre d'exemplaires intermédiaire"
     },
     {
       "id": "TC-REQ-04-04",
-      "title": "Réduire total_copies sous le nombre d'emprunts en cours refusé",
+      "title": "Échec de création avec total_copies = 0",
       "type": "negative",
       "priority": "high",
-      "preconditions": "Livre à 2 exemplaires, 2 emprunts en cours",
+      "preconditions": "Aucun livre existant avec l'ISBN généré",
       "steps": [
         {
-          "action": "PUT /books/{id} avec total_copies=1",
-          "expected": "409"
+          "action": "POST /books avec json={\"isbn\": unique_isbn(), \"title\": \"Invalid\", \"author\": \"Auteur\", \"total_copies\": 0}",
+          "expected": "Réponse 400, corps = {\"error\": \"total_copies must be between 1 and 50\"}"
         }
       ],
-      "expected_result": "409"
+      "expected_result": "Le serveur rejette la requête avec une erreur 400"
     },
     {
       "id": "TC-REQ-04-05",
-      "title": "Réduire total_copies au nombre d'emprunts en cours accepté",
-      "type": "boundary",
-      "priority": "medium",
-      "preconditions": "Livre à 3 exemplaires, 1 emprunt en cours",
+      "title": "Échec de création avec total_copies = 51",
+      "type": "negative",
+      "priority": "high",
+      "preconditions": "Aucun livre existant avec l'ISBN généré",
       "steps": [
         {
-          "action": "PUT /books/{id} avec total_copies=1",
-          "expected": "200, available_copies=0"
+          "action": "POST /books avec json={\"isbn\": unique_isbn(), \"title\": \"Invalid\", \"author\": \"Auteur\", \"total_copies\": 51}",
+          "expected": "Réponse 400, corps = {\"error\": \"total_copies must be between 1 and 50\"}"
         }
       ],
-      "expected_result": "200"
+      "expected_result": "Le serveur rejette la requête avec une erreur 400"
+    },
+    {
+      "id": "TC-REQ-04-06",
+      "title": "Réduction de total_copies en dessous des prêts actifs (409)",
+      "type": "negative",
+      "priority": "high",
+      "preconditions": "Livre créé avec total_copies=5 et 3 prêts actifs (emprunts non retournés)",
+      "steps": [
+        {
+          "action": "PUT /books/{id} avec json={\"total_copies\": 2}",
+          "expected": "Réponse 409, corps = {\"error\": \"cannot reduce total_copies below active loans\"}"
+        }
+      ],
+      "expected_result": "Le serveur refuse la mise à jour car le nombre demandé est inférieur aux prêts en cours"
+    },
+    {
+      "id": "TC-REQ-04-07",
+      "title": "Échec de mise à jour avec total_copies non entier (chaîne)",
+      "type": "negative",
+      "priority": "medium",
+      "preconditions": "Livre créé avec total_copies=10",
+      "steps": [
+        {
+          "action": "PUT /books/{id} avec json={\"total_copies\": \"10\"}",
+          "expected": "Réponse 400, corps = {\"error\": \"total_copies must be an integer\"}"
+        }
+      ],
+      "expected_result": "Le serveur rejette la requête avec une erreur 400 due au type invalide"
     }
   ]
 }

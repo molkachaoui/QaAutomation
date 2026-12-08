@@ -3,35 +3,149 @@
   "cases": [
     {
       "id": "TC-REQ-09-01",
-      "title": "Emprunt refusé quand aucun exemplaire n'est disponible",
-      "type": "negative",
+      "title": "Emprunter un livre disponible",
+      "type": "positive",
       "priority": "high",
-      "preconditions": "Livre à 1 exemplaire déjà emprunté",
+      "preconditions": "Un livre créé avec total_copies=3, aucune copie empruntée",
       "steps": [
         {
-          "action": "POST /loans par un autre membre",
-          "expected": "409"
+          "action": "POST /books avec json={\"isbn\":unique_isbn(),\"title\":\"Titre\",\"author\":\"Auteur\",\"total_copies\":3}",
+          "expected": "201 Created, corps contient l'objet livre avec available_copies=3"
+        },
+        {
+          "action": "POST /members avec json={\"name\":\"Jean\",\"email\":unique_email()}",
+          "expected": "201 Created, corps contient l'objet membre"
+        },
+        {
+          "action": "POST /loans avec json={\"book_id\":<id_livre>,\"member_id\":<id_membre>}",
+          "expected": "201 Created, corps contient l'objet emprunt avec returned_at=null"
         }
       ],
-      "expected_result": "409"
+      "expected_result": "Le prêt est créé, le statut HTTP est 201 et available_copies du livre passe à 2"
     },
     {
       "id": "TC-REQ-09-02",
-      "title": "Emprunt possible après retour d'un exemplaire",
-      "type": "positive",
+      "title": "Échec d'emprunt quand toutes les copies sont déjà empruntées",
+      "type": "negative",
       "priority": "high",
-      "preconditions": "Livre à 1 exemplaire emprunté puis retourné",
+      "preconditions": "Livre créé avec total_copies=2, deux prêts actifs existants pour ce livre",
       "steps": [
         {
-          "action": "POST /loans/{id}/return",
-          "expected": "200"
+          "action": "POST /books avec json={\"isbn\":unique_isbn(),\"title\":\"Titre\",\"author\":\"Auteur\",\"total_copies\":2}",
+          "expected": "201 Created"
         },
         {
-          "action": "POST /loans par un autre membre",
-          "expected": "201"
+          "action": "POST /members (membre A)",
+          "expected": "201 Created"
+        },
+        {
+          "action": "POST /members (membre B)",
+          "expected": "201 Created"
+        },
+        {
+          "action": "POST /loans avec json={\"book_id\":<id_livre>,\"member_id\":<id_membre_A>}",
+          "expected": "201 Created"
+        },
+        {
+          "action": "POST /loans avec json={\"book_id\":<id_livre>,\"member_id\":<id_membre_B>}",
+          "expected": "201 Created"
+        },
+        {
+          "action": "POST /members (membre C)",
+          "expected": "201 Created"
+        },
+        {
+          "action": "POST /loans avec json={\"book_id\":<id_livre>,\"member_id\":<id_membre_C>}",
+          "expected": "409 Conflict, corps {\"error\":\"No copies available\"}"
         }
       ],
-      "expected_result": "201"
+      "expected_result": "Le troisième emprunt renvoie 409 car aucune copie n'est disponible"
+    },
+    {
+      "id": "TC-REQ-09-03",
+      "title": "Emprunter à nouveau après retour d'un exemplaire",
+      "type": "positive",
+      "priority": "high",
+      "preconditions": "Livre avec total_copies=1, un prêt actif puis retour effectué",
+      "steps": [
+        {
+          "action": "POST /books avec json={\"isbn\":unique_isbn(),\"title\":\"Titre\",\"author\":\"Auteur\",\"total_copies\":1}",
+          "expected": "201 Created"
+        },
+        {
+          "action": "POST /members avec json={\"name\":\"Alice\",\"email\":unique_email()}",
+          "expected": "201 Created"
+        },
+        {
+          "action": "POST /loans avec json={\"book_id\":<id_livre>,\"member_id\":<id_membre>}",
+          "expected": "201 Created, retourne id_loan1"
+        },
+        {
+          "action": "POST /loans/{id_loan1}/return avec json={\"returned_at\":\"2026-12-01\"}",
+          "expected": "200 OK"
+        },
+        {
+          "action": "POST /loans avec json={\"book_id\":<id_livre>,\"member_id\":<id_membre>}",
+          "expected": "201 Created, nouveau prêt créé"
+        }
+      ],
+      "expected_result": "Après le retour, un nouveau prêt est accepté (201) et available_copies redevient 1"
+    },
+    {
+      "id": "TC-REQ-09-04",
+      "title": "Valeur limite : un seul exemplaire, deuxième emprunt bloqué",
+      "type": "boundary",
+      "priority": "medium",
+      "preconditions": "Livre créé avec total_copies=1, aucun prêt en cours",
+      "steps": [
+        {
+          "action": "POST /books avec json={\"isbn\":unique_isbn(),\"title\":\"Titre\",\"author\":\"Auteur\",\"total_copies\":1}",
+          "expected": "201 Created"
+        },
+        {
+          "action": "POST /members (membre X)",
+          "expected": "201 Created"
+        },
+        {
+          "action": "POST /loans avec json={\"book_id\":<id_livre>,\"member_id\":<id_membre_X>}",
+          "expected": "201 Created"
+        },
+        {
+          "action": "POST /members (membre Y)",
+          "expected": "201 Created"
+        },
+        {
+          "action": "POST /loans avec json={\"book_id\":<id_livre>,\"member_id\":<id_membre_Y>}",
+          "expected": "409 Conflict, corps {\"error\":\"No copies available\"}"
+        }
+      ],
+      "expected_result": "Le deuxième emprunt échoue avec 409 car le seul exemplaire est déjà prêté"
+    },
+    {
+      "id": "TC-REQ-09-05",
+      "title": "Valeur limite supérieure : 50 exemplaires, emprunter tous puis dépasser",
+      "type": "boundary",
+      "priority": "medium",
+      "preconditions": "Livre créé avec total_copies=50, aucun prêt en cours",
+      "steps": [
+        {
+          "action": "POST /books avec json={\"isbn\":unique_isbn(),\"title\":\"Titre\",\"author\":\"Auteur\",\"total_copies\":50}",
+          "expected": "201 Created"
+        },
+        {
+          "action": "Créer 50 membres distincts et effectuer 50 POST /loans chacun avec le même book_id",
+          "expected": "Chaque appel renvoie 201 Created"
+        },
+        {
+          "action": "POST /members (membre supplémentaire)",
+          "expected": "201 Created"
+        },
+        {
+          "action": "POST /loans avec json={\"book_id\":<id_livre>,\"member_id\":<id_membre_supplémentaire>}",
+          "expected": "409 Conflict, corps {\"error\":\"No copies available\"}"
+        }
+      ],
+      "expected_result": "Après 50 prêts réussis, tout emprunt supplémentaire renvoie 409"
     }
   ]
 }

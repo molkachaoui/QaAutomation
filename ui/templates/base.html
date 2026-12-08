@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Pipeline QA{% endblock %} · Pipeline QA</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head><body>
+<header><div class="bar">
+  <a class="brand" href="/"><span class="dot"></span>Pipeline QA piloté par IA</a>
+  <nav>
+    <a href="/" class="{{ 'on' if nav == 'dashboard' }}">Tableau de bord</a>
+    <a href="/exigences" class="{{ 'on' if nav in ('requirements', 'requirement') }}">Exigences & tests</a>
+    <a href="/journal" class="{{ 'on' if nav in ('journal', 'journal_entry') }}">Journal des prompts</a>
+    <a href="/rapport" class="{{ 'on' if nav == 'report_page' }}">Rapport</a>
+  </nav>
+</div></header>
+<main>{% block content %}{% endblock %}</main>
+{% block scripts %}{% endblock %}
+</body></html>

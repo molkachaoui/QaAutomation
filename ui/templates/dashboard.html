@@ -1,0 +1,99 @@
+{% extends "base.html" %}{% block title %}Tableau de bord{% endblock %}
+{% macro tile(label, value, hint) -%}
+{% set tone = 'muted' if value is none else ('good' if value >= 80 else ('warn' if value >= 60 else 'bad')) %}
+<div class="card tile {{ tone }}"><div class="label">{{ label }}</div>
+<div class="value">{{ 'n/d' if value is none else '%.1f'|format(value) ~ ' %' }}</div>
+<div class="hint">{{ hint }}</div><div class="meter"><span style="width:{{ value or 0 }}%"></span></div></div>
+{%- endmacro %}
+{% block content %}
+<h1>Tableau de bord</h1>
+<p class="sub">Exigences → cas de test (LLM) → Qase → tests automatisés → exécution → rapport.
+{% if metrics %}Dernier rapport : {{ metrics.generated_at.replace('T', ' ') }}, commit <code>{{ metrics.commit }}</code>.{% else %}Aucun rapport : lancez le pipeline.{% endif %}</p>
+
+<div class="grid tiles" id="tiles">
+{% if metrics %}
+  {{ tile('Taux de réussite', metrics.pass_rate, metrics.tests_passed ~ ' / ' ~ metrics.tests_total ~ ' tests') }}
+  {{ tile('Tests générés exécutables', metrics.executable_rate, 'fichiers compilables ' ~ metrics.compilable_files) }}
+  {{ tile('Couverture de code', metrics.code_coverage, 'branches : ' ~ ('n/d' if metrics.branch_coverage is none else metrics.branch_coverage ~ ' %')) }}
+  {{ tile('Score de mutation', metrics.mutation_score, (metrics.mutation.killed ~ ' / ' ~ metrics.mutation.total ~ ' mutants tués') if metrics.mutation else 'non calculé') }}
+  {{ tile('Exigences validées', metrics.requirement_coverage, metrics.requirements ~ ' exigences, ' ~ metrics.cases ~ ' cas') }}
+{% else %}<div class="empty">Les métriques apparaîtront après la première exécution.</div>{% endif %}
+</div>
+
+<div class="grid two" style="margin-top:22px">
+<section>
+  <h2>Lancer une étape</h2>
+  <div class="card">
+    <div class="steps">
+      <div class="step big"><div><b>Pipeline complet</b><div class="muted" style="font-size:.85rem">tests, couverture, rapport (≈ 10 s)</div></div>
+        <button class="primary run" data-step="demo">Lancer</button></div>
+      <div class="step big"><div><b>Pipeline complet + génération LLM</b><div class="muted" style="font-size:.85rem">régénère cas et tests ({{ cfg.provider }}), quelques minutes</div></div>
+        <button class="run" data-step="demo_generate" {{ 'disabled title="clé LLM absente"' if not cfg.key }}>Lancer</button></div>
+    </div>
+    <h3>Étape par étape</h3>
+    <div class="row" style="margin-bottom:10px">
+      <input type="text" id="reqs" placeholder="Exigences ciblées pour la génération (ex. REQ-11 REQ-12), vide = toutes">
+    </div>
+    <div class="steps">
+    {% for key, s in steps.items() if key not in ('demo', 'demo_generate') %}
+      <div class="step"><span>{{ s[0] }}</span>
+        <button class="run" data-step="{{ key }}"
+          {{ 'disabled title="clé LLM absente"' if key in ('generate_cases','generate_tests') and not cfg.key }}
+          {{ 'disabled title="Qase non configuré"' if key in ('export_cases','push_results') and not qase }}>Lancer</button></div>
+    {% endfor %}
+    </div>
+  </div>
+</section>
+<section>
+  <h2>Exécution</h2>
+  <div class="card" id="run">
+    <div class="status"><span class="spin"></span><span id="state">Aucune étape en cours</span>
+      <span style="flex:1"></span><button id="stop" disabled>Arrêter</button></div>
+    <pre class="console" id="console">Les sorties de l'étape lancée s'afficheront ici.</pre>
+  </div>
+  <h2>Configuration</h2>
+  <div class="card"><dl class="kv">
+    <dt>Fournisseur LLM</dt><dd>{{ cfg.provider }} {% if cfg.key %}<span class="pill ok">clé définie</span>{% else %}<span class="pill ko">{{ cfg.key_env or 'clé' }} absente</span>{% endif %}</dd>
+    <dt>Modèle</dt><dd><code>{{ cfg.model }}</code>{% if cfg.provider == 'groq' %} <span class="muted" style="font-size:.82rem">(remplacé automatiquement s'il n'est pas disponible pour la clé)</span>{% endif %}</dd>
+    <dt>Qase</dt><dd>{% if qase %}<span class="pill ok">configuré</span>{% else %}<span class="pill na">non configuré</span>{% endif %}</dd>
+    <dt>Contenu</dt><dd>{{ reqs|length }} exigences · {{ n_cases }} cas · {{ n_tests }} fichiers de test · {{ n_calls }} appels LLM journalisés</dd>
+  </dl></div>
+  <h2>Historique</h2>
+  <div class="card" id="history"><span class="muted">Aucune exécution depuis le démarrage de l'interface.</span></div>
+</section>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const $ = (s) => document.querySelector(s);
+const cons = $('#console'); let seen = 0, timer = null, wasRunning = false;
+function cls(line){ if(/^\$ /.test(line)) return 'cmd'; if(/(ÉCHEC|Error|Traceback|FAILED|failed|Échec)/.test(line)) return 'err';
+  if(/(\bpassed\b|terminé, code 0|\bOK\b)/.test(line)) return 'ok'; return ''; }
+function esc(t){ return t.replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
+function render(st){
+  const box = $('#run'); box.classList.toggle('running', st.running);
+  $('#state').textContent = st.step ? `${st.label} — ${st.running ? 'en cours' : (st.returncode === 0 ? 'réussie' : 'terminée avec erreurs')} (${st.elapsed} s)` : 'Aucune étape en cours';
+  $('#stop').disabled = !st.running;
+  document.querySelectorAll('button.run').forEach(b => { if(st.running) b.disabled = true; else if(!b.title) b.disabled = false; });
+  if(st.lines.length){ if(seen === 0) cons.innerHTML = '';
+    const atBottom = cons.scrollHeight - cons.scrollTop - cons.clientHeight < 40;
+    cons.insertAdjacentHTML('beforeend', st.lines.map(l => `<span class="${cls(l)}">${esc(l)}</span>`).join('\n') + '\n');
+    if(atBottom) cons.scrollTop = cons.scrollHeight; }
+  seen = st.total;
+  if(st.history.length) $('#history').innerHTML = '<table><tr><th>Heure</th><th>Étape</th><th>Durée</th><th></th></tr>' +
+    st.history.map(h => `<tr><td>${h.at}</td><td>${esc(h.label)}</td><td class="num">${h.duration} s</td><td><span class="pill ${h.ok?'ok':'ko'}">${h.ok?'réussie':'erreurs'}</span></td></tr>`).join('') + '</table>';
+  if(wasRunning && !st.running) setTimeout(() => location.reload(), 1200);  // rafraîchit les métriques
+  wasRunning = st.running;
+}
+async function poll(){ try{ const r = await fetch(`/api/status?since=${seen}`); render(await r.json()); }catch(e){}
+  timer = setTimeout(poll, wasRunning ? 700 : 2500); }
+document.querySelectorAll('button.run').forEach(b => b.addEventListener('click', async () => {
+  const reqs = $('#reqs').value.toUpperCase().match(/REQ-\d{2}/g) || [];
+  const r = await fetch('/api/run', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({step: b.dataset.step, requirements: reqs})});
+  if(!r.ok){ alertBox((await r.json()).error); return; }
+  seen = 0; cons.innerHTML = ''; wasRunning = true; clearTimeout(timer); poll(); }));
+$('#stop').addEventListener('click', () => fetch('/api/stop', {method:'POST'}));
+function alertBox(msg){ cons.insertAdjacentHTML('afterbegin', `<span class="err">${esc(msg)}</span>\n`); }
+poll();
+</script>
+{% endblock %}

@@ -3,87 +3,95 @@
   "cases": [
     {
       "id": "TC-REQ-07-01",
-      "title": "Inscrire un membre valide",
+      "title": "Inscription valide d'un nouveau membre",
       "type": "positive",
       "priority": "high",
-      "preconditions": "Aucune",
+      "preconditions": "Aucun membre existant avec l'email généré",
       "steps": [
         {
-          "action": "POST /members avec name et email",
-          "expected": "201, fees_due=0, active_loans=0"
+          "action": "POST /members avec {\"name\": \"Alice Dupont\", \"email\": \"Alice.Example@Domain.COM\"}",
+          "expected": "Réponse 201, corps contenant id, name, email en minuscules, fees_due = 0, active_loans = 0"
+        },
+        {
+          "action": "GET /members/{id} où id est celui retourné",
+          "expected": "Réponse 200 avec le même membre et email en minuscules"
         }
       ],
-      "expected_result": "Membre créé"
+      "expected_result": "Le membre est créé, l'email est normalisé en minuscules, fees_due = 0 et active_loans = 0"
     },
     {
       "id": "TC-REQ-07-02",
-      "title": "Email normalisé en minuscules",
-      "type": "positive",
-      "priority": "medium",
-      "preconditions": "Aucune",
+      "title": "Email mal formé sans '@'",
+      "type": "negative",
+      "priority": "high",
+      "preconditions": "Aucun prérequis",
       "steps": [
         {
-          "action": "POST /members avec email en majuscules",
-          "expected": "201, email en minuscules"
+          "action": "POST /members avec {\"name\": \"Bob\", \"email\": \"bob.example.com\"}",
+          "expected": "Réponse 400 avec corps {\"error\": \"Invalid email format\"}"
         }
       ],
-      "expected_result": "Email normalisé"
+      "expected_result": "L'inscription échoue avec une erreur 400"
     },
     {
       "id": "TC-REQ-07-03",
-      "title": "Emails mal formés refusés",
+      "title": "Email mal formé sans domaine",
       "type": "negative",
-      "priority": "high",
-      "preconditions": "Aucune",
+      "priority": "medium",
+      "preconditions": "Aucun prérequis",
       "steps": [
         {
-          "action": "POST /members avec 'alice.example.com', 'alice@', 'alice@example'",
-          "expected": "400 pour chaque email"
+          "action": "POST /members avec {\"name\": \"Claire\", \"email\": \"claire@\"}",
+          "expected": "Réponse 400 avec corps {\"error\": \"Invalid email format\"}"
         }
       ],
-      "expected_result": "400"
+      "expected_result": "L'inscription échoue avec une erreur 400"
     },
     {
       "id": "TC-REQ-07-04",
-      "title": "Nom manquant refusé",
+      "title": "Nom absent ou vide",
       "type": "negative",
-      "priority": "medium",
-      "preconditions": "Aucune",
+      "priority": "high",
+      "preconditions": "Aucun prérequis",
       "steps": [
         {
-          "action": "POST /members sans name",
-          "expected": "400"
+          "action": "POST /members avec {\"name\": \"\", \"email\": \"dave@example.com\"}",
+          "expected": "Réponse 400 avec corps {\"error\": \"Name is required\"}"
+        },
+        {
+          "action": "POST /members avec {\"email\": \"dave@example.com\"}",
+          "expected": "Réponse 400 avec corps {\"error\": \"Name is required\"}"
         }
       ],
-      "expected_result": "400"
+      "expected_result": "L'inscription échoue avec une erreur 400 pour nom manquant ou vide"
     },
     {
       "id": "TC-REQ-07-05",
-      "title": "Email dupliqué refusé quelle que soit la casse",
+      "title": "Email déjà utilisé, casse différente",
       "type": "negative",
       "priority": "high",
-      "preconditions": "Un membre existe avec l'email X",
+      "preconditions": "Membre existant créé avec email \"emma@example.com\"",
       "steps": [
         {
-          "action": "POST /members avec X en majuscules",
-          "expected": "409"
+          "action": "POST /members avec {\"name\": \"Emma Dupont\", \"email\": \"EMMA@EXAMPLE.COM\"}",
+          "expected": "Réponse 409 avec corps {\"error\": \"Email already exists\"}"
         }
       ],
-      "expected_result": "409"
+      "expected_result": "L'inscription échoue avec une erreur 409 malgré la différence de casse"
     },
     {
       "id": "TC-REQ-07-06",
-      "title": "Consulter un membre inexistant",
+      "title": "GET d'un membre inexistant",
       "type": "negative",
-      "priority": "low",
-      "preconditions": "Aucune",
+      "priority": "medium",
+      "preconditions": "Aucun membre avec l'ID 999999",
       "steps": [
         {
-          "action": "GET /members/999999999",
-          "expected": "404"
+          "action": "GET /members/999999",
+          "expected": "Réponse 404 avec corps {\"error\": \"Member not found\"}"
         }
       ],
-      "expected_result": "404"
+      "expected_result": "La requête renvoie 404 car le membre n'existe pas"
     }
   ]
 }

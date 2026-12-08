@@ -50,10 +50,28 @@ LLM et Qase sont ignorées proprement et le jeu de cas/tests versionné est util
 | `python run_demo.py --mutation` | ajoute le score de mutation (~10 min) |
 | `python run_demo.py --docker` | exécute les tests contre l'API dans Docker |
 | `python run_demo.py --generate` | régénère cas et tests avec le LLM gratuit (clé requise) |
+| `python -m ui` | **interface web du pipeline** sur http://127.0.0.1:8000 |
 | `python -m app` | lance l'API seule sur http://localhost:5000 |
 
 Les mêmes étapes existent en cibles `make` (Linux/macOS/WSL) : `make demo`, `make test`,
 `make mutation`, `make report`, `make test-docker`, `make generate`, `make export`.
+
+## Interface web (tableau de bord)
+
+```bash
+python -m ui          # puis ouvrir http://127.0.0.1:8000
+```
+
+| Page | Contenu |
+|---|---|
+| Tableau de bord | métriques du dernier rapport, configuration (fournisseur LLM, Qase), lancement de chaque étape ou du pipeline complet, journal d'exécution en direct, historique |
+| Exigences & tests | traçabilité exigence → cas de test (étapes, résultat attendu) → fichier pytest généré → dernier résultat |
+| Journal des prompts | chaque appel LLM (prompt, version, modèle, tokens, durée) avec le détail prompt/réponse |
+| Rapport | le rapport HTML de synthèse |
+
+L'interface ne fait qu'orchestrer les modules `pipeline/` existants (une étape à la fois,
+en sous-processus) : la ligne de commande et la CI restent utilisables sans elle.
+Elle écoute uniquement en local (127.0.0.1) ; le port se change avec `UI_PORT`.
 
 ## Configuration (fichier `.env` ou variables d'environnement)
 
@@ -112,6 +130,7 @@ pipeline/
   export_cases.py    2. cas -> Qase (idempotent : une suite par exigence)
   generate_tests.py  3. cas -> tests pytest ; --check calcule le taux exécutable
   report.py          6. rapport HTML, metrics.json, résumé Markdown
+ui/                  interface web du pipeline (Flask) : tableau de bord, traçabilité, journal
   push_results.py    7. résultats -> run de test Qase
 tests/conftest.py    fixtures (API locale ou BASE_URL), export de reports/results.json
 tests/generated/     tests générés (un fichier par exigence, marqueur @pytest.mark.case)

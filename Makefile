@@ -2,10 +2,13 @@
 PY ?= python
 BASE_URL ?= http://localhost:5000
 
-.PHONY: install api generate export check test test-docker mutation report push demo demo-full clean
+.PHONY: install ui api generate export check test test-docker mutation report push demo demo-full clean
 
 install:            ## installe les dépendances
 	$(PY) -m pip install -r requirements.txt
+
+ui:                 ## interface web du pipeline sur le port 8000
+	$(PY) -m ui
 
 api:                ## lance l'API en local sur le port 5000
 	$(PY) -m app

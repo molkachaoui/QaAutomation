@@ -1,73 +1,105 @@
-"""Tests générés à partir de cases/REQ-02.json (jeu de référence relu)."""
 import pytest
 
-
-def _payload(unique_isbn, **overrides):
-    data = {"isbn": unique_isbn(), "title": "Dune", "author": "Frank Herbert", "total_copies": 3}
-    data.update(overrides)
-    return data
-
-
 @pytest.mark.case("TC-REQ-02-01")
-def test_create_valid_book(api, unique_isbn):
-    """Créer un livre valide."""
-    payload = _payload(unique_isbn)
-    resp = api.post("/books", json=payload)
-    assert resp.status_code == 201
-    body = resp.json()
-    assert isinstance(body["id"], int)
-    for key in ("isbn", "title", "author", "total_copies"):
-        assert body[key] == payload[key]
+def test_creation_valide_avec_espaces_a_trim(api, unique_isbn):
+    """Création valide d'un livre avec espaces à trim"""
+    payload = {
+        "isbn": unique_isbn(),
+        "title": "  Le Petit Prince  ",
+        "author": "  Antoine de Saint-Exupéry  ",
+        "total_copies": 5,
+    }
+    response = api.post("/books", json=payload)
+    assert response.status_code == 201
+    data = response.json()
+    assert "id" in data
+    assert data["isbn"] == payload["isbn"]
+    assert data["title"] == "Le Petit Prince"
+    assert data["author"] == "Antoine de Saint-Exupéry"
+    assert data["total_copies"] == 5
+    assert data["available_copies"] == 5
 
 
 @pytest.mark.case("TC-REQ-02-02")
-def test_available_equals_total_on_creation(api, unique_isbn):
-    """available_copies égal à total_copies à la création."""
-    resp = api.post("/books", json=_payload(unique_isbn, total_copies=4))
-    assert resp.status_code == 201
-    assert resp.json()["available_copies"] == 4
+def test_titre_manquant(api, unique_isbn):
+    """Titre manquant"""
+    payload = {
+        "isbn": unique_isbn(),
+        "author": "Victor Hugo",
+        "total_copies": 3,
+    }
+    response = api.post("/books", json=payload)
+    assert response.status_code == 400
+    assert "error" in response.json()
 
 
 @pytest.mark.case("TC-REQ-02-03")
-def test_title_and_author_are_trimmed(api, unique_isbn):
-    """Les espaces autour du titre et de l'auteur sont supprimés."""
-    resp = api.post("/books", json=_payload(unique_isbn, title="  Dune  ", author=" Frank Herbert "))
-    assert resp.status_code == 201
-    assert resp.json()["title"] == "Dune"
-    assert resp.json()["author"] == "Frank Herbert"
+def test_auteur_vide(api, unique_isbn):
+    """Auteur vide"""
+    payload = {
+        "isbn": unique_isbn(),
+        "title": "Les Misérables",
+        "author": "",
+        "total_copies": 2,
+    }
+    response = api.post("/books", json=payload)
+    assert response.status_code == 400
+    assert "error" in response.json()
 
 
 @pytest.mark.case("TC-REQ-02-04")
-@pytest.mark.parametrize("title", [None, "", "   "])
-def test_missing_or_blank_title_rejected(api, unique_isbn, title):
-    """Titre manquant, vide ou blanc refusé."""
-    payload = _payload(unique_isbn, title=title)
-    if title is None:
-        payload.pop("title")
-    resp = api.post("/books", json=payload)
-    assert resp.status_code == 400
-    assert "title" in resp.json()["error"]
+def test_titre_uniquement_espaces(api, unique_isbn):
+    """Titre composé uniquement d'espaces"""
+    payload = {
+        "isbn": unique_isbn(),
+        "title": "   ",
+        "author": "Jules Verne",
+        "total_copies": 4,
+    }
+    response = api.post("/books", json=payload)
+    assert response.status_code == 400
+    assert "error" in response.json()
 
 
 @pytest.mark.case("TC-REQ-02-05")
-def test_missing_author_rejected(api, unique_isbn):
-    """Auteur manquant refusé."""
-    payload = _payload(unique_isbn)
-    payload.pop("author")
-    resp = api.post("/books", json=payload)
-    assert resp.status_code == 400
-    assert "author" in resp.json()["error"]
+def test_longues_chaines_exactes_200(api, unique_isbn):
+    """Longue chaîne exacte de 200 caractères pour title et author"""
+    title = "A" * 200
+    author = "B" * 200
+    payload = {
+        "isbn": unique_isbn(),
+        "title": title,
+        "author": author,
+        "total_copies": 50,
+    }
+    response = api.post("/books", json=payload)
+    assert response.status_code == 201
+    data = response.json()
+    assert data["title"] == title
+    assert data["author"] == author
+    assert data["total_copies"] == 50
+    assert data["available_copies"] == 50
 
 
 @pytest.mark.case("TC-REQ-02-06")
-def test_title_length_boundary(api, unique_isbn):
-    """Titre de 200 caractères accepté, 201 refusé."""
-    assert api.post("/books", json=_payload(unique_isbn, title="a" * 200)).status_code == 201
-    assert api.post("/books", json=_payload(unique_isbn, title="a" * 201)).status_code == 400
+def test_titre_depassant_200(api, unique_isbn):
+    """Titre dépassant 200 caractères"""
+    payload = {
+        "isbn": unique_isbn(),
+        "title": "C" * 201,
+        "author": "Auteur valide",
+        "total_copies": 1,
+    }
+    response = api.post("/books", json=payload)
+    assert response.status_code == 400
+    assert "error" in response.json()
 
 
 @pytest.mark.case("TC-REQ-02-07")
-def test_non_json_body_rejected(api):
-    """Corps non JSON refusé."""
-    resp = api.post("/books", data="abc", headers={"Content-Type": "text/plain"})
-    assert resp.status_code == 400
+def test_corps_non_json(api, unique_isbn):
+    """Corps non JSON"""
+    raw_body = "isbn=1234567890123&title=Test&author=Test&total_copies=1"
+    headers = {"Content-Type": "text/plain"}
+    response = api.post("/books", data=raw_body, headers=headers)
+    assert response.status_code == 400
+    assert "error" in response.json()

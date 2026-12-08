@@ -20,7 +20,7 @@ from dataclasses import dataclass
 import requests
 
 TEMPERATURE = float(os.environ.get("LLM_TEMPERATURE", "0.2"))
-MAX_RETRIES = 5
+MAX_RETRIES = 8
 
 
 @dataclass
@@ -101,6 +101,9 @@ class GroqProvider:
         }
         if json_mode:
             payload["response_format"] = {"type": "json_object"}
+        if model.startswith("openai/gpt-oss"):
+            # modèle à raisonnement : effort bas = moins de tokens consommés sur le quota gratuit
+            payload["reasoning_effort"] = os.environ.get("LLM_REASONING_EFFORT", "low")
         return _post_with_retry(f"{self.base}/chat/completions", self._headers(), payload)
 
     def complete(self, model, system, user, json_mode):
@@ -108,8 +111,11 @@ class GroqProvider:
         try:
             data = self._call(model, system, user, json_mode)
         except LLMError as exc:
-            if exc.status == 400 and json_mode and "response_format" in exc.body:
-                # modèle sans mode JSON : le prompt exige déjà du JSON, extract_json suffit
+            if exc.status == 400 and json_mode and (
+                    "response_format" in exc.body or "json_validate_failed" in exc.body):
+                # mode JSON non supporté ou JSON refusé par Groq : on redemande sans le mode
+                # JSON ; le prompt exige déjà du JSON et extract_json + validate_cases contrôlent
+                print("  ! JSON refusé par le mode JSON de Groq, nouvel essai en texte libre")
                 data = self._call(model, system, user, json_mode=False)
                 return self._to_response(data, model)
             if exc.status != 404 or "model" not in exc.body:

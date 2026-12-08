@@ -1,0 +1,7 @@
+{% extends "base.html" %}{% block title %}Rapport{% endblock %}
+{% block content %}
+<div class="row" style="justify-content:space-between;margin-bottom:12px"><h1>Rapport de synthèse</h1>
+{% if exists %}<a href="/rapport/html" target="_blank">Ouvrir dans un nouvel onglet ↗</a>{% endif %}</div>
+{% if exists %}<iframe src="/rapport/html" title="Rapport"></iframe>
+{% else %}<div class="empty">Pas encore de rapport : lancez le pipeline depuis le tableau de bord.</div>{% endif %}
+{% endblock %}

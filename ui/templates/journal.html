@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% block title %}Journal des prompts{% endblock %}
+{% block content %}
+<h1>Journal des prompts</h1>
+<p class="sub">Chaque appel au LLM est enregistré : étape, exigence, version du prompt, fournisseur, modèle, tokens et durée. Cliquez pour voir le prompt et la réponse complets.</p>
+{% if records %}
+<div class="card" style="padding:0"><table>
+<tr><th>Date</th><th>Étape</th><th>Exigence</th><th>Prompt</th><th>Fournisseur / modèle</th><th>Tokens (entrée / sortie)</th><th>Durée</th></tr>
+{% for r in records %}
+<tr><td class="num">{{ r.timestamp[:19].replace('T', ' ') }}</td><td>{{ r.step }}</td><td>{{ r.item }}</td>
+<td><code>{{ r.template }}</code></td><td>{{ r.provider or '—' }} / <code>{{ r.model }}</code></td>
+<td class="num">{{ r.input_tokens }} / {{ r.output_tokens }}</td><td class="num">{{ r.duration_s }} s</td>
+<td>{% if r.detail_file %}<a href="/journal/{{ r.detail_file.split('/')[-1] }}">détail</a>{% endif %}</td></tr>
+{% endfor %}</table></div>
+{% else %}<div class="empty">Aucun appel LLM journalisé. Lancez « Pipeline complet + génération LLM ».</div>{% endif %}
+{% endblock %}

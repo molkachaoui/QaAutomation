@@ -1,54 +1,115 @@
-"""Tests générés à partir de cases/REQ-03.json (jeu de référence relu)."""
 import pytest
 
-
-def _payload(isbn):
-    return {"isbn": isbn, "title": "Fondation", "author": "Isaac Asimov", "total_copies": 1}
-
-
 @pytest.mark.case("TC-REQ-03-01")
-def test_isbn_13_digits_accepted(api, unique_isbn):
-    """ISBN de 13 chiffres accepté."""
-    isbn = unique_isbn()
-    resp = api.post("/books", json=_payload(isbn))
-    assert resp.status_code == 201
-    assert resp.json()["isbn"] == isbn
+def test_creation_livre_isbn_valide_13_chiffres(api, unique_isbn):
+    """Création d'un livre avec un ISBN valide de 13 chiffres"""
+    isbn = "1234567890123"
+    payload = {
+        "isbn": isbn,
+        "title": "Titre",
+        "author": "Auteur",
+        "total_copies": 5,
+    }
+    response = api.post("/books", json=payload)
+    assert response.status_code == 201
+    data = response.json()
+    assert data["isbn"] == isbn
+    assert data["title"] == payload["title"]
+    assert data["author"] == payload["author"]
+    assert data["total_copies"] == payload["total_copies"]
+    assert "id" in data
+    assert "available_copies" in data
 
 
 @pytest.mark.case("TC-REQ-03-02")
-@pytest.mark.parametrize("isbn", ["978207040850", "97820704085041"])
-def test_isbn_wrong_length_rejected(api, isbn):
-    """ISBN de 12 ou 14 chiffres refusé."""
-    resp = api.post("/books", json=_payload(isbn))
-    assert resp.status_code == 400
-    assert "isbn" in resp.json()["error"]
+def test_isbn_12_chiffres_rejete(api):
+    """ISBN de 12 chiffres doit être rejeté"""
+    payload = {
+        "isbn": "123456789012",
+        "title": "Titre",
+        "author": "Auteur",
+        "total_copies": 5,
+    }
+    response = api.post("/books", json=payload)
+    assert response.status_code == 400
+    assert response.json() == {"error": "ISBN must be a 13‑digit string"}
 
 
 @pytest.mark.case("TC-REQ-03-03")
-@pytest.mark.parametrize("isbn", ["978-2-07-04", "97820704085AB"])
-def test_isbn_non_digits_rejected(api, isbn):
-    """ISBN contenant des lettres ou tirets refusé."""
-    assert api.post("/books", json=_payload(isbn)).status_code == 400
+def test_isbn_14_chiffres_rejete(api):
+    """ISBN de 14 chiffres doit être rejeté"""
+    payload = {
+        "isbn": "12345678901234",
+        "title": "Titre",
+        "author": "Auteur",
+        "total_copies": 5,
+    }
+    response = api.post("/books", json=payload)
+    assert response.status_code == 400
+    assert response.json() == {"error": "ISBN must be a 13‑digit string"}
 
 
 @pytest.mark.case("TC-REQ-03-04")
-def test_isbn_as_number_rejected(api):
-    """ISBN fourni comme nombre JSON refusé."""
-    assert api.post("/books", json=_payload(9782070408504)).status_code == 400
+def test_isbn_avec_lettres_rejete(api):
+    """ISBN contenant des lettres doit être rejeté"""
+    payload = {
+        "isbn": "12345ABC9012",
+        "title": "Titre",
+        "author": "Auteur",
+        "total_copies": 5,
+    }
+    response = api.post("/books", json=payload)
+    assert response.status_code == 400
+    assert response.json() == {"error": "ISBN must be a 13‑digit string"}
 
 
 @pytest.mark.case("TC-REQ-03-05")
-def test_duplicate_isbn_on_create(api, make_book):
-    """ISBN dupliqué à la création."""
-    book = make_book()
-    resp = api.post("/books", json=_payload(book["isbn"]))
-    assert resp.status_code == 409
+def test_creation_livre_isbn_deja_utilise_renvoie_409(api, make_book):
+    """Création d'un livre avec un ISBN déjà utilisé doit renvoyer 409"""
+    existing_isbn = "9876543210123"
+    # créer le livre existant
+    make_book(isbn=existing_isbn)
+    payload = {
+        "isbn": existing_isbn,
+        "title": "Nouveau titre",
+        "author": "Nouvel auteur",
+        "total_copies": 3,
+    }
+    response = api.post("/books", json=payload)
+    assert response.status_code == 409
+    assert response.json() == {"error": "ISBN already exists"}
 
 
 @pytest.mark.case("TC-REQ-03-06")
-def test_duplicate_isbn_on_update(api, make_book):
-    """ISBN dupliqué à la modification."""
-    first, second = make_book(), make_book()
-    resp = api.put(f"/books/{second['id']}", json={"isbn": first["isbn"]})
-    assert resp.status_code == 409
-    assert api.get(f"/books/{second['id']}").json()["isbn"] == second["isbn"]
+def test_mise_a_jour_isbn_vers_isbn_existant_renvoie_409(api, make_book):
+    """Mise à jour d'un livre avec l'ISBN d'un autre livre doit renvoyer 409"""
+    isbn_a = "1111111111111"
+    isbn_b = "2222222222222"
+    book_a = make_book(isbn=isbn_a)
+    book_b = make_book(isbn=isbn_b)
+
+    payload = {"isbn": isbn_b}
+    response = api.put(f"/books/{book_a['id']}", json=payload)
+    assert response.status_code == 409
+    assert response.json() == {"error": "ISBN already exists"}
+
+
+@pytest.mark.case("TC-REQ-03-07")
+def test_isbn_tous_zeros_accepte(api):
+    """ISBN composé uniquement de zéros (13 chiffres) est accepté (valeur limite)"""
+    isbn = "0000000000000"
+    payload = {
+        "isbn": isbn,
+        "title": "Zéro",
+        "author": "Auteur",
+        "total_copies": 1,
+    }
+    response = api.post("/books", json=payload)
+    assert response.status_code == 201
+    data = response.json()
+    assert data["isbn"] == isbn
+    assert data["title"] == payload["title"]
+    assert data["author"] == payload["author"]
+    assert data["total_copies"] == payload["total_copies"]
+    assert "id" in data
+    assert "available_copies" in data

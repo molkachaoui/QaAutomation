@@ -50,10 +50,10 @@ def generate(req_id, req_text, retries=2):
         prompt = user if last_error is None else (
             user + f"\n\nTa réponse précédente était invalide ({last_error}). Corrige-la."
         )
-        text = call_llm("generate_cases", req_id, meta, system, prompt, json_mode=True)
         try:
+            text = call_llm("generate_cases", req_id, meta, system, prompt, json_mode=True)
             return validate_cases(req_id, extract_json(text))
-        except (ValueError, json.JSONDecodeError) as exc:
+        except (ValueError, json.JSONDecodeError, llm.LLMError) as exc:
             last_error = str(exc)
             print(f"  ! {req_id} tentative {attempt + 1} invalide : {exc}")
     raise RuntimeError(f"{req_id} : JSON invalide après {retries + 1} tentatives")
@@ -66,14 +66,25 @@ def main(argv):
         return 0
     CASES_DIR.mkdir(exist_ok=True)
     selected = set(argv)
+    failed = []
     for req_id, text in requirements():
         if selected and req_id not in selected:
             continue
         print(f"-> {req_id}")
-        data = generate(req_id, text)
+        try:
+            data = generate(req_id, text)
+        except (RuntimeError, llm.LLMError) as exc:
+            # une exigence en échec n'arrête pas les autres ; le fichier existant est conservé
+            print(f"   ÉCHEC {req_id} : {str(exc)[:300]}")
+            failed.append(req_id)
+            continue
         out = CASES_DIR / f"{req_id}.json"
         out.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         print(f"   {len(data['cases'])} cas -> {out.name}")
+    if failed:
+        print(f"\nExigences en échec : {' '.join(failed)}")
+        print(f"Relancer seulement celles-ci : python -m pipeline.generate_cases {' '.join(failed)}")
+        return 1
     return 0
 
 

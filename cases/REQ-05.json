@@ -3,77 +3,87 @@
   "cases": [
     {
       "id": "TC-REQ-05-01",
-      "title": "Consulter un livre existant",
+      "title": "Récupération d'un livre existant par ID",
       "type": "positive",
       "priority": "high",
-      "preconditions": "Un livre existe",
+      "preconditions": "Un livre valide est créé via POST /books et son ID est connu",
       "steps": [
         {
           "action": "GET /books/{id}",
-          "expected": "200 et le livre"
+          "expected": "Statut 200 et corps contenant le livre avec le même ID"
         }
       ],
-      "expected_result": "200"
+      "expected_result": "Le livre est retourné avec toutes ses propriétés"
     },
     {
       "id": "TC-REQ-05-02",
-      "title": "Consulter un livre inexistant",
+      "title": "Erreur 404 pour un ID de livre inexistant",
       "type": "negative",
       "priority": "high",
-      "preconditions": "Aucune",
+      "preconditions": "Aucun livre n'existe avec l'ID 999999",
       "steps": [
         {
-          "action": "GET /books/999999999",
-          "expected": "404"
+          "action": "GET /books/999999",
+          "expected": "Statut 404 et corps {\"error\": \"Book not found\"}"
         }
       ],
-      "expected_result": "404"
+      "expected_result": "Le service indique que le livre n'existe pas"
     },
     {
       "id": "TC-REQ-05-03",
-      "title": "Lister les livres triés par id",
+      "title": "Liste des livres triée par ID croissant",
       "type": "positive",
       "priority": "medium",
-      "preconditions": "Deux livres créés",
+      "preconditions": "Au moins trois livres sont créés via POST /books (IDs 10, 20, 30)",
       "steps": [
         {
           "action": "GET /books",
-          "expected": "200, liste contenant les deux livres, ids croissants"
+          "expected": "Statut 200 et tableau de livres ordonné par id ascendant"
         }
       ],
-      "expected_result": "Liste triée"
+      "expected_result": "La réponse contient les livres dans l'ordre 10, 20, 30"
     },
     {
       "id": "TC-REQ-05-04",
-      "title": "Rechercher par titre ou auteur, insensible à la casse",
+      "title": "Recherche partielle insensible à la casse sur le titre",
       "type": "positive",
       "priority": "medium",
-      "preconditions": "Livre avec un titre et un auteur uniques",
+      "preconditions": "Un livre avec le titre \"Le Petit Prince\" est présent",
       "steps": [
         {
-          "action": "GET /books?q=<partie du titre en majuscules>",
-          "expected": "Le livre est présent"
-        },
-        {
-          "action": "GET /books?q=<auteur>",
-          "expected": "Le livre est présent"
+          "action": "GET /books?q=petit",
+          "expected": "Statut 200 et le livre \"Le Petit Prince\" présent dans la liste"
         }
       ],
-      "expected_result": "Filtre fonctionnel"
+      "expected_result": "Le filtre retourne le livre malgré la casse différente"
     },
     {
       "id": "TC-REQ-05-05",
-      "title": "Filtrer les livres disponibles",
+      "title": "Recherche partielle insensible à la casse sur l'auteur",
       "type": "positive",
       "priority": "medium",
-      "preconditions": "Un livre à 1 exemplaire emprunté",
+      "preconditions": "Un livre avec l'auteur \"Jules Verne\" est présent",
+      "steps": [
+        {
+          "action": "GET /books?q=VERNE",
+          "expected": "Statut 200 et le livre de \"Jules Verne\" présent dans la liste"
+        }
+      ],
+      "expected_result": "Le filtre retourne le livre malgré la casse différente"
+    },
+    {
+      "id": "TC-REQ-05-06",
+      "title": "Filtrage des livres disponibles uniquement (boundary)",
+      "type": "boundary",
+      "priority": "low",
+      "preconditions": "Deux livres existent : A avec available_copies=1, B avec available_copies=0",
       "steps": [
         {
           "action": "GET /books?available=true",
-          "expected": "Le livre emprunté est absent ; tous les livres ont available_copies > 0"
+          "expected": "Statut 200 et seul le livre A présent dans la réponse"
         }
       ],
-      "expected_result": "Filtre disponibilité"
+      "expected_result": "La liste ne contient que les livres ayant au moins une copie disponible"
     }
   ]
 }

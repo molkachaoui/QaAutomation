@@ -3,89 +3,101 @@
   "cases": [
     {
       "id": "TC-REQ-08-01",
-      "title": "Emprunt valide avec date d'échéance à J+14",
+      "title": "Emprunt valide avec date implicite",
       "type": "positive",
       "priority": "high",
-      "preconditions": "Un livre disponible et un membre",
+      "preconditions": "Un livre créé avec make_book() (total_copies>=1) et un membre créé avec make_member() existent.",
       "steps": [
         {
-          "action": "POST /loans avec borrowed_at='2026-01-10'",
-          "expected": "201, due_at='2026-01-24', returned_at=null"
+          "action": "POST /loans json={\"book_id\":<book.id>,\"member_id\":<member.id>}",
+          "expected": "Statut 201, corps contient due_at = aujourd'hui+14j, returned_at=null, available_copies du livre décrémenté de 1, active_loans du membre incrémenté de 1"
         }
       ],
-      "expected_result": "Emprunt créé"
+      "expected_result": "Emprunt créé, dates calculées, inventaire mis à jour"
     },
     {
       "id": "TC-REQ-08-02",
-      "title": "L'emprunt met à jour les compteurs",
-      "type": "positive",
+      "title": "Emprunt valide avec date fournie",
+      "type": "boundary",
       "priority": "high",
-      "preconditions": "Un livre à 2 exemplaires et un membre",
+      "preconditions": "Un livre avec au moins 1 copie et un membre existent.",
       "steps": [
         {
-          "action": "POST /loans",
-          "expected": "201"
-        },
-        {
-          "action": "GET /books/{id}",
-          "expected": "available_copies=1"
-        },
-        {
-          "action": "GET /members/{id}",
-          "expected": "active_loans=1"
+          "action": "POST /loans json={\"book_id\":<book.id>,\"member_id\":<member.id>,\"borrowed_at\":\"2023-01-01\"}",
+          "expected": "Statut 201, due_at = \"2023-01-15\", returned_at=null, available_copies décrémenté, active_loans incrémenté"
         }
       ],
-      "expected_result": "Compteurs cohérents"
+      "expected_result": "Emprunt créé avec due_at calculé à partir de la date fournie"
     },
     {
       "id": "TC-REQ-08-03",
-      "title": "Identifiants non entiers refusés",
+      "title": "book_id non entier",
       "type": "negative",
-      "priority": "medium",
-      "preconditions": "Aucune",
+      "priority": "high",
+      "preconditions": "Un membre valide existe.",
       "steps": [
         {
-          "action": "POST /loans avec book_id='1'",
-          "expected": "400"
-        },
-        {
-          "action": "POST /loans sans member_id",
-          "expected": "400"
+          "action": "POST /loans json={\"book_id\":\"abc\",\"member_id\":<member.id>}",
+          "expected": "Statut 400, corps {\"error\":...}"
         }
       ],
-      "expected_result": "400"
+      "expected_result": "Requête rejetée pour book_id non entier"
     },
     {
       "id": "TC-REQ-08-04",
-      "title": "Date d'emprunt invalide refusée",
+      "title": "member_id non entier",
       "type": "negative",
-      "priority": "medium",
-      "preconditions": "Un livre et un membre",
+      "priority": "high",
+      "preconditions": "Un livre valide existe.",
       "steps": [
         {
-          "action": "POST /loans avec borrowed_at='10/01/2026'",
-          "expected": "400"
+          "action": "POST /loans json={\"book_id\":<book.id>,\"member_id\":\"xyz\"}",
+          "expected": "Statut 400, corps {\"error\":...}"
         }
       ],
-      "expected_result": "400"
+      "expected_result": "Requête rejetée pour member_id non entier"
     },
     {
       "id": "TC-REQ-08-05",
-      "title": "Livre ou membre inexistant",
+      "title": "borrowed_at invalide",
       "type": "negative",
       "priority": "high",
-      "preconditions": "Un livre et un membre existent",
+      "preconditions": "Un livre et un membre valides existent.",
       "steps": [
         {
-          "action": "POST /loans avec book_id inexistant",
-          "expected": "404"
-        },
-        {
-          "action": "POST /loans avec member_id inexistant",
-          "expected": "404"
+          "action": "POST /loans json={\"book_id\":<book.id>,\"member_id\":<member.id>,\"borrowed_at\":\"31-02-2023\"}",
+          "expected": "Statut 400, corps {\"error\":...}"
         }
       ],
-      "expected_result": "404"
+      "expected_result": "Requête rejetée pour date borrow_at non conforme ISO"
+    },
+    {
+      "id": "TC-REQ-08-06",
+      "title": "Livre inexistant",
+      "type": "negative",
+      "priority": "high",
+      "preconditions": "Un membre valide existe, aucun livre avec l'ID 99999.",
+      "steps": [
+        {
+          "action": "POST /loans json={\"book_id\":99999,\"member_id\":<member.id>}",
+          "expected": "Statut 404, corps {\"error\":...}"
+        }
+      ],
+      "expected_result": "Requête rejetée car le livre n'existe pas"
+    },
+    {
+      "id": "TC-REQ-08-07",
+      "title": "Membre inexistant",
+      "type": "negative",
+      "priority": "high",
+      "preconditions": "Un livre valide existe, aucun membre avec l'ID 88888.",
+      "steps": [
+        {
+          "action": "POST /loans json={\"book_id\":<book.id>,\"member_id\":88888}",
+          "expected": "Statut 404, corps {\"error\":...}"
+        }
+      ],
+      "expected_result": "Requête rejetée car le membre n'existe pas"
     }
   ]
 }

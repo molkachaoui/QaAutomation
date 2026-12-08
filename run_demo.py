@@ -50,8 +50,9 @@ def main():
     (ROOT / "reports").mkdir(exist_ok=True)
 
     if args.generate:
-        step("1. Exigences -> cas de test (LLM)", [PY, "-m", "pipeline.generate_cases"])
-        step("3. Cas de test -> tests pytest (LLM)", [PY, "-m", "pipeline.generate_tests"])
+        # un échec ponctuel (quota) n'arrête pas la démo : les fichiers existants sont gardés
+        step("1. Exigences -> cas de test (LLM)", [PY, "-m", "pipeline.generate_cases"], check=False)
+        step("3. Cas de test -> tests pytest (LLM)", [PY, "-m", "pipeline.generate_tests"], check=False)
     step("2. Export des cas vers Qase", [PY, "-m", "pipeline.export_cases"])
     step("3b. Contrôle des tests générés", [PY, "-m", "pipeline.generate_tests", "--check"])
 

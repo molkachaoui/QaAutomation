@@ -3,113 +3,101 @@
   "cases": [
     {
       "id": "TC-REQ-02-01",
-      "title": "Créer un livre valide",
+      "title": "Création valide d'un livre avec espaces à trim",
       "type": "positive",
       "priority": "high",
-      "preconditions": "Aucune",
+      "preconditions": "Aucun livre existant avec l'ISBN généré",
       "steps": [
         {
-          "action": "POST /books avec isbn unique, title, author, total_copies=3",
-          "expected": "201, id attribué, champs renvoyés identiques"
+          "action": "POST /books avec JSON {\"isbn\": \"{{unique_isbn}}\", \"title\": \"  Le Petit Prince  \", \"author\": \"  Antoine de Saint-Exupéry  \", \"total_copies\": 5}",
+          "expected": "Réponse 201, corps JSON contenant les champs id, isbn, title=\"Le Petit Prince\", author=\"Antoine de Saint-Exupéry\", total_copies=5, available_copies=5"
         }
       ],
-      "expected_result": "Livre créé"
+      "expected_result": "Le livre est créé, l'ID est attribué, les espaces sont supprimés et available_copies égale total_copies"
     },
     {
       "id": "TC-REQ-02-02",
-      "title": "available_copies égal à total_copies à la création",
-      "type": "positive",
+      "title": "Titre manquant",
+      "type": "negative",
       "priority": "high",
-      "preconditions": "Aucune",
+      "preconditions": "Aucun livre existant avec l'ISBN généré",
       "steps": [
         {
-          "action": "POST /books avec total_copies=4",
-          "expected": "201, available_copies = 4"
+          "action": "POST /books avec JSON {\"isbn\": \"{{unique_isbn}}\", \"author\": \"Victor Hugo\", \"total_copies\": 3}",
+          "expected": "Réponse 400, corps JSON contenant {\"error\": \"...\"}"
         }
       ],
-      "expected_result": "Tous les exemplaires sont disponibles"
+      "expected_result": "Création rejetée avec code 400 car le champ title est absent"
     },
     {
       "id": "TC-REQ-02-03",
-      "title": "Les espaces autour du titre et de l'auteur sont supprimés",
-      "type": "positive",
-      "priority": "medium",
-      "preconditions": "Aucune",
+      "title": "Auteur vide",
+      "type": "negative",
+      "priority": "high",
+      "preconditions": "Aucun livre existant avec l'ISBN généré",
       "steps": [
         {
-          "action": "POST /books avec title='  Dune  ' et author=' Frank Herbert '",
-          "expected": "201, title='Dune', author='Frank Herbert'"
+          "action": "POST /books avec JSON {\"isbn\": \"{{unique_isbn}}\", \"title\": \"Les Misérables\", \"author\": \"\", \"total_copies\": 2}",
+          "expected": "Réponse 400, corps JSON contenant {\"error\": \"...\"}"
         }
       ],
-      "expected_result": "Champs normalisés"
+      "expected_result": "Création rejetée avec code 400 car le champ author est vide"
     },
     {
       "id": "TC-REQ-02-04",
-      "title": "Titre manquant, vide ou blanc refusé",
+      "title": "Titre composé uniquement d'espaces",
       "type": "negative",
       "priority": "high",
-      "preconditions": "Aucune",
+      "preconditions": "Aucun livre existant avec l'ISBN généré",
       "steps": [
         {
-          "action": "POST /books sans title",
-          "expected": "400"
-        },
-        {
-          "action": "POST /books avec title=''",
-          "expected": "400"
-        },
-        {
-          "action": "POST /books avec title='   '",
-          "expected": "400"
+          "action": "POST /books avec JSON {\"isbn\": \"{{unique_isbn}}\", \"title\": \"   \", \"author\": \"Jules Verne\", \"total_copies\": 4}",
+          "expected": "Réponse 400, corps JSON contenant {\"error\": \"...\"}"
         }
       ],
-      "expected_result": "400 pour chaque variante"
+      "expected_result": "Création rejetée avec code 400 car le titre ne contient que des espaces"
     },
     {
       "id": "TC-REQ-02-05",
-      "title": "Auteur manquant refusé",
-      "type": "negative",
-      "priority": "medium",
-      "preconditions": "Aucune",
+      "title": "Longue chaîne exacte de 200 caractères pour title et author",
+      "type": "boundary",
+      "priority": "high",
+      "preconditions": "Aucun livre existant avec l'ISBN généré",
       "steps": [
         {
-          "action": "POST /books sans author",
-          "expected": "400 avec un message d'erreur"
+          "action": "POST /books avec JSON {\"isbn\": \"{{unique_isbn}}\", \"title\": \"{{'A'*200}}\", \"author\": \"{{'B'*200}}\", \"total_copies\": 50}",
+          "expected": "Réponse 201, corps JSON contenant title de 200 caractères, author de 200 caractères, total_copies=50, available_copies=50"
         }
       ],
-      "expected_result": "400"
+      "expected_result": "Le livre est créé avec succès, les longueurs maximales sont acceptées"
     },
     {
       "id": "TC-REQ-02-06",
-      "title": "Titre de 200 caractères accepté, 201 refusé",
-      "type": "boundary",
-      "priority": "medium",
-      "preconditions": "Aucune",
+      "title": "Titre dépassant 200 caractères",
+      "type": "negative",
+      "priority": "high",
+      "preconditions": "Aucun livre existant avec l'ISBN généré",
       "steps": [
         {
-          "action": "POST /books avec un titre de 200 caractères",
-          "expected": "201"
-        },
-        {
-          "action": "POST /books avec un titre de 201 caractères",
-          "expected": "400"
+          "action": "POST /books avec JSON {\"isbn\": \"{{unique_isbn}}\", \"title\": \"{{'C'*201}}\", \"author\": \"Auteur valide\", \"total_copies\": 1}",
+          "expected": "Réponse 400, corps JSON contenant {\"error\": \"...\"}"
         }
       ],
-      "expected_result": "Limite à 200 caractères respectée"
+      "expected_result": "Création rejetée avec code 400 car le titre dépasse 200 caractères"
     },
     {
       "id": "TC-REQ-02-07",
-      "title": "Corps non JSON refusé",
+      "title": "Corps non JSON",
       "type": "negative",
-      "priority": "low",
-      "preconditions": "Aucune",
+      "priority": "high",
+      "preconditions": "Aucun livre existant avec l'ISBN généré",
       "steps": [
         {
-          "action": "POST /books avec un corps texte 'abc'",
-          "expected": "400"
+          "action": "POST /books avec corps texte brut \"isbn=1234567890123&title=Test&author=Test&total_copies=1\" et header Content-Type: text/plain",
+          "expected": "Réponse 400, corps JSON contenant {\"error\": \"...\"}"
         }
       ],
-      "expected_result": "400"
+      "expected_result": "Création rejetée avec code 400 car le corps n'est pas du JSON valide"
     }
   ]
 }

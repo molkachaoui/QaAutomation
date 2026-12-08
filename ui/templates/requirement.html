@@ -1,0 +1,27 @@
+{% extends "base.html" %}{% block title %}{{ req_id }}{% endblock %}
+{% block content %}
+<p class="sub"><a href="/exigences">← Exigences</a></p>
+<h1>{{ req_id }} — {{ title }}</h1>
+<div class="grid two" style="margin-top:16px">
+<section>
+  <h2>Exigence</h2>
+  <div class="card req">{{ body|safe }}</div>
+  <h2>Cas de test ({{ cases|length }})</h2>
+  {% for c in cases %}
+  <details class="case">
+    <summary><span class="pill {{ 'ok' if c.status == 'passed' else ('ko' if c.status == 'failed' else 'na') }}">{{ c.status }}</span>
+      <b>{{ c.id }}</b> {{ c.title }} <span class="pill info">{{ c.type }}</span></summary>
+    {% if c.preconditions %}<p class="muted" style="margin:8px 0 0">Préconditions : {{ c.preconditions }}</p>{% endif %}
+    <ol class="st">{% for s in c.steps %}<li>{{ s.action }}<br><span class="muted">→ {{ s.expected }}</span></li>{% endfor %}</ol>
+    {% for t in c.tests %}<p style="margin:8px 0 0;font-size:.85rem"><code>{{ t.nodeid.split('::')[-1] }}</code>
+      <span class="pill {{ 'ok' if t.outcome == 'passed' else 'ko' }}">{{ t.outcome }}</span>
+      {% if t.message %}<pre class="code" style="max-height:200px">{{ t.message }}</pre>{% endif %}</p>{% endfor %}
+  </details>
+  {% else %}<div class="empty">Aucun cas : lancez l'étape 1.</div>{% endfor %}
+</section>
+<section>
+  <h2>Tests générés : <code>{{ test_name }}</code></h2>
+  {% if test_code %}<pre class="code">{{ test_code }}</pre>{% else %}<div class="empty">Aucun fichier de test : lancez l'étape 3.</div>{% endif %}
+</section>
+</div>
+{% endblock %}

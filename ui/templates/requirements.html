@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% block title %}Exigences{% endblock %}
+{% block content %}
+<h1>Exigences et traçabilité</h1>
+<p class="sub">Chaque exigence est reliée à ses cas de test (générés par le LLM), au fichier pytest correspondant et au dernier résultat.</p>
+<div class="card" style="padding:0">
+<table>
+<tr><th>Exigence</th><th>Titre</th><th>Cas</th><th>Réussis</th><th>En échec</th><th>Tests</th><th>Statut</th></tr>
+{% for r in rows %}
+<tr><td><a href="/exigences/{{ r.id }}"><b>{{ r.id }}</b></a></td><td><a href="/exigences/{{ r.id }}">{{ r.title }}</a></td>
+<td class="num">{{ r.cases }}</td><td class="num">{{ r.passed }}</td><td class="num">{{ r.failed }}</td>
+<td>{% if r.has_test %}<span class="pill info">pytest</span>{% else %}<span class="pill na">aucun</span>{% endif %}</td>
+<td>{% if r.cases and r.passed == r.cases %}<span class="pill ok">validée</span>{% elif r.failed %}<span class="pill ko">échecs</span>{% else %}<span class="pill na">à exécuter</span>{% endif %}</td></tr>
+{% endfor %}
+</table></div>
+{% endblock %}
