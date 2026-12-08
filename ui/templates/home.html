@@ -1,67 +1,83 @@
-{% extends "base.html" %}{% block title %}Projets{% endblock %}
+{% extends "base.html" %}{% block title %}Analyses{% endblock %}
+{% macro visual(kind) -%}
+<div class="sheet"><svg viewBox="0 0 240 130" width="100%" height="100%">
+  <rect x="6" y="4" width="70" height="6" rx="3" fill="#1f2937"/><rect x="6" y="14" width="40" height="4" rx="2" fill="#d1d5db"/><rect x="190" y="4" width="40" height="8" rx="4" fill="#ece9fb"/>
+  {% for i in range(3) %}<rect x="{{ 6 + i*78 }}" y="26" width="70" height="22" rx="4" fill="#f3f4f6"/><rect x="{{ 12 + i*78 }}" y="31" width="22" height="3" rx="1.5" fill="#cbd5e1"/><rect x="{{ 12 + i*78 }}" y="38" width="38" height="5" rx="2.5" fill="#1f2937"/>{% endfor %}
+  <rect x="6" y="56" width="150" height="74" rx="5" fill="#f8fafc"/><rect x="164" y="56" width="70" height="74" rx="5" fill="#f8fafc"/>
+  {% if kind == 'line' %}
+  <polyline points="14,118 40,100 66,104 92,88 118,82 148,62" fill="none" stroke="#2563eb" stroke-width="2.5"/>
+  <polyline points="14,124 40,112 66,114 92,104 118,98 148,80" fill="none" stroke="#86efac" stroke-width="2"/>
+  <circle cx="199" cy="93" r="20" fill="none" stroke="#bfdbfe" stroke-width="8"/><circle cx="199" cy="93" r="20" fill="none" stroke="#16a34a" stroke-width="8" stroke-dasharray="80 126" transform="rotate(-90 199 93)"/>
+  {% elif kind == 'bars' %}
+  {% for h in [22, 34, 18, 46, 28, 52, 38] %}<rect x="{{ 18 + loop.index0*19 }}" y="{{ 126 - h }}" width="11" height="{{ h }}" rx="2" fill="{{ '#16a34a' if loop.index0 % 2 == 0 else '#2563eb' }}"/>{% endfor %}
+  {% for i in range(4) %}<rect x="172" y="{{ 68 + i*15 }}" width="14" height="4" rx="2" fill="#cbd5e1"/><rect x="192" y="{{ 68 + i*15 }}" width="{{ [30, 22, 34, 18][i] }}" height="4" rx="2" fill="{{ '#16a34a' if i % 2 == 0 else '#2563eb' }}"/>{% endfor %}
+  {% else %}
+  {% for w in [120, 100, 80, 110, 60, 90] %}<rect x="16" y="{{ 66 + loop.index0*10 }}" width="{{ w }}" height="5" rx="2.5" fill="{{ '#16a34a' if loop.index0 < 2 else '#86efac' }}"/>{% endfor %}
+  {% for i in range(4) %}<rect x="172" y="{{ 68 + i*15 }}" width="14" height="4" rx="2" fill="#cbd5e1"/><rect x="192" y="{{ 68 + i*15 }}" width="{{ [30, 22, 34, 18][i] }}" height="4" rx="2" fill="#2563eb"/>{% endfor %}
+  {% endif %}
+</svg></div>
+{%- endmacro %}
 {% block content %}
-<div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:12px">
-  <div>
-    <h1>Projets de test</h1>
-    <p class="sub" style="margin:0">Scénarios validés, discussions avec les agents et rapports publiés, par projet.</p>
+<div class="row" style="justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap">
+  <div><h1 style="margin:0">Analyses</h1>
+    <p class="sub" style="margin:6px 0 0">Bon retour, {{ side.user.split()[0] }} — voici tout ce que les agents ont construit sur <b>{{ proj.name }}</b>.</p></div>
+  <form method="post" action="/discussions"><input type="hidden" name="projet" value="{{ pid }}"><button class="btn-new">+&nbsp; Nouvelle</button></form>
+</div>
+
+<div class="row" style="justify-content:space-between;margin-top:26px;flex-wrap:wrap;gap:10px">
+  <div class="seg" id="seg">
+    <button class="on" data-g="all">Toutes</button><button data-g="review">À valider</button>
+    <button data-g="bugs">Bugs détectés</button><button data-g="published">Rapport publié</button><button data-g="new">Nouvelles</button>
   </div>
-  <form method="post" action="/discussions"><input type="hidden" name="projet" value="{{ pid }}">
-    <button class="primary big-btn">+ Nouvelle analyse</button></form>
+  <div class="view-toggle"><button class="on" data-v="grid" title="Grille">{{ icon('grid') }}</button><button data-v="list" title="Liste">{{ icon('list') }}</button></div>
 </div>
 
-<div class="row project-filter">
-  <label for="projet" class="muted">Projet</label>
-  <select id="projet" onchange="location.href='/?projet='+this.value">
-    {% for p in projects %}<option value="{{ p.id }}" {{ 'selected' if p.id == pid }}>{{ p.name }}</option>{% endfor %}
-  </select>
-  <span class="muted" style="font-size:.88rem">{{ proj.description }}</span>
+<div class="cards" id="cards">
+{% for s in ov.sessions %}
+  <a class="acard" href="/discussions/{{ s.id }}" data-g="{{ s.group }}">
+    <div class="thumb {{ s.thumb }}"><span class="tag">{{ s.tag }}</span>{{ visual(s.visual) }}</div>
+    <h3>{{ s.title }}</h3>
+    <div class="meta3"><small>Créée</small><small>Cas</small><small>Statut</small>
+      <span>{{ s.created_at[8:10] }}/{{ s.created_at[5:7] }}/{{ s.created_at[:4] }}</span><span>{{ s.n_cases }}</span>
+      <span><span class="st-pill {{ s.tone }}">{{ s.status }}</span></span></div>
+  </a>
+{% else %}
+  <div class="empty" style="grid-column:1/-1">Aucune analyse pour l'instant. Cliquez sur « + Nouvelle » pour discuter avec les agents.</div>
+{% endfor %}
 </div>
 
-<div class="grid tiles" style="margin-top:14px">
+<h2 style="margin-top:42px">Scénarios de test du projet</h2>
+<div class="grid tiles" style="margin-bottom:14px">
   <div class="card tile"><div class="label">Exigences</div><div class="value">{{ ov.requirements|length }}</div><div class="hint">{{ ov.requirements|selectattr('stage', 'equalto', 'à valider')|list|length }} avec des cas à valider</div></div>
   <div class="card tile"><div class="label">Scénarios validés</div><div class="value">{{ ov.requirements|sum(attribute='validated') }}</div><div class="hint">cas relus, envoyés à Qase</div></div>
-  <div class="card tile"><div class="label">Discussions</div><div class="value">{{ ov.sessions|length }}</div><div class="hint">analyses lancées</div></div>
-  <div class="card tile"><div class="label">Taux de réussite</div><div class="value">{{ 'n/d' if not metrics else metrics.pass_rate ~ ' %' }}</div><div class="hint">{{ 'dernière exécution' if metrics else 'aucune exécution' }}</div></div>
+  <div class="card tile"><div class="label">Taux de réussite</div><div class="value">{{ 'n/d' if not metrics else metrics.pass_rate ~ ' %' }}</div><div class="hint">dernière exécution</div></div>
   <div class="card tile"><div class="label">Cas IA acceptés sans modif.</div><div class="value">{{ 'n/d' if ov.review.acceptance_rate is none else ov.review.acceptance_rate ~ ' %' }}</div><div class="hint">{{ ov.review.reviewed }} cas relus</div></div>
 </div>
-
-<div class="grid two" style="margin-top:8px">
-<section>
-  <h2>Discussions</h2>
-  {% for s in ov.sessions %}
-  <a class="card list-item" href="/discussions/{{ s.id }}">
-    <div class="row" style="justify-content:space-between"><b>{{ s.title }}</b>
-      {% if s.busy %}<span class="pill warn">{{ s.busy }} en cours</span>{% endif %}</div>
-    <div class="muted" style="font-size:.85rem">{{ s.created_at[:16].replace('T', ' ') }} · {{ s.messages|length }} messages
-      {% if s.requirements %} · {{ s.requirements|join(', ') }}{% endif %}</div>
-  </a>
-  {% else %}<div class="empty">Aucune discussion. Cliquez sur « Nouvelle analyse ».</div>{% endfor %}
-
-  <h2>Rapports publiés</h2>
-  {% if ov.published %}<div class="card"><ul class="plain">{% for f in ov.published[:12] %}<li><a href="/rapports/publies/{{ f }}">{{ f }}</a></li>{% endfor %}</ul></div>
-  {% else %}<div class="empty">Aucun rapport approuvé pour l'instant.</div>{% endif %}
-</section>
-<section>
-  <h2>Scénarios de test</h2>
-  <input type="text" id="filter" placeholder="Filtrer (exigence, titre, type…)" oninput="filterCases(this.value)" style="margin-bottom:8px">
-  {% for r in ov.requirements %}
-  <details class="case scen" data-text="{{ (r.id ~ ' ' ~ r.title ~ ' ' ~ (r.cases|map(attribute='title')|join(' ')))|lower }}">
-    <summary><b>{{ r.id }}</b> {{ r.title }}
-      <span style="flex:1"></span><span class="pill {{ {'à valider':'warn','prête à publier':'info','tests générés':'ok','tests à régénérer':'warn','cas validés':'info'}.get(r.stage, 'na') }}">{{ r.stage }}</span>
-      <span class="pill na">{{ r.validated }} cas</span></summary>
-    <table style="margin-top:8px">{% for c in r.cases %}
-      <tr><td><code>{{ c.id }}</code></td><td>{{ c.title }}</td><td><span class="pill info">{{ c.type }}</span></td></tr>
-    {% endfor %}</table>
-    <p style="margin:8px 0 0;font-size:.88rem"><a href="/exigences/{{ r.id }}">Traçabilité et tests →</a>
-      {% if r.stage == 'à valider' %} · <a href="/validation/{{ r.id }}">{{ r.counts.pending }} cas proposés à valider →</a>{% endif %}</p>
-  </details>
-  {% endfor %}
-</section>
-</div>
+<input type="text" placeholder="Filtrer les scénarios (exigence, titre, type…)" oninput="filterCases(this.value)" style="margin-bottom:8px">
+{% for r in ov.requirements %}
+<details class="case scen" data-text="{{ (r.id ~ ' ' ~ r.title ~ ' ' ~ (r.cases|map(attribute='title')|join(' ')))|lower }}">
+  <summary><b>{{ r.id }}</b> {{ r.title }}<span style="flex:1"></span>
+    <span class="pill {{ {'à valider':'warn','prête à publier':'info','tests générés':'ok','tests à régénérer':'warn','cas validés':'info'}.get(r.stage, 'na') }}">{{ r.stage }}</span>
+    <span class="pill na">{{ r.validated }} cas</span></summary>
+  <table style="margin-top:8px">{% for c in r.cases %}<tr><td><code>{{ c.id }}</code></td><td>{{ c.title }}</td><td><span class="pill info">{{ c.type }}</span></td></tr>{% endfor %}</table>
+  <p style="margin:8px 0 0;font-size:.88rem"><a href="/exigences/{{ r.id }}">Traçabilité et tests →</a></p>
+</details>
+{% endfor %}
+{% if ov.published %}<h2>Rapports publiés</h2><div class="card"><ul class="plain">{% for f in ov.published[:12] %}<li><a href="/rapports/publies/{{ f }}">{{ f }}</a></li>{% endfor %}</ul></div>{% endif %}
 {% endblock %}
 {% block scripts %}
 <script>
 function filterCases(q){ q = q.toLowerCase().trim();
   document.querySelectorAll('details.scen').forEach(d => { d.style.display = !q || d.dataset.text.includes(q) ? '' : 'none'; }); }
+document.querySelectorAll('#seg button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('#seg button').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('.acard').forEach(c => c.style.display = b.dataset.g === 'all' || c.dataset.g === b.dataset.g ? '' : 'none');
+});
+document.querySelectorAll('.view-toggle button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.view-toggle button').forEach(x => x.classList.toggle('on', x === b));
+  document.getElementById('cards').classList.toggle('list', b.dataset.v === 'list');
+  try { localStorage.setItem('qa-view', b.dataset.v); } catch(e){}
+});
+try { if(localStorage.getItem('qa-view') === 'list') document.querySelector('.view-toggle [data-v=list]').click(); } catch(e){}
 </script>
 {% endblock %}

@@ -66,11 +66,38 @@ def project_overview(pid):
     published_dir = REPORTS_DIR / "published"
     published = sorted((p.name for p in published_dir.glob("*_2*.md")), reverse=True) \
         if published_dir.exists() else []
-    return {"requirements": reqs, "sessions": [s for s in sessions() if s["project"] == pid],
+    return {"requirements": reqs, "sessions": [card(s) for s in sessions() if s["project"] == pid],
             "published": published, "review": workflow.acceptance_stats()}
 
 
 # ------------------------------------------------------------------ discussions
+THUMBS = ("t-violet", "t-peach", "t-blue", "t-rose", "t-sand")
+
+
+def card(session):
+    """Résumé d'une discussion pour les cartes de l'accueil."""
+    kinds = [m.get("kind") for m in session["messages"]]
+    published = any(m.get("published") for m in session["messages"])
+    bugs = sum(v["verdict"] == "bug_application" for m in session["messages"] if m.get("kind") == "verdicts"
+               for v in m.get("verdicts", []))
+    if published:
+        status, tone, group = "Rapport publié", "ok", "published"
+    elif bugs:
+        status, tone, group = f"{bugs} bug(s)", "ko", "bugs"
+    elif "report" in kinds:
+        status, tone, group = "Rapport à valider", "na", "review"
+    elif "cases" in kinds:
+        status, tone, group = "Cas à valider", "na", "review"
+    else:
+        status, tone, group = "Nouvelle", "", "new"
+    n = sum(len(workflow.validated(r)["cases"]) for r in session["requirements"] if r in workflow.requirement_ids())
+    visual = "line" if "verdicts" in kinds else "bars" if "tests" in kinds or "execution" in kinds else "list"
+    return {**session, "status": status, "tone": tone, "group": group, "n_cases": n, "visual": visual,
+            "thumb": THUMBS[int(session["id"][-4:], 16) % len(THUMBS)],
+            "tag": session["requirements"][0] if len(session["requirements"]) == 1
+            else (f"{len(session['requirements'])} exigences" if session["requirements"] else "Projet")}
+
+
 def sessions():
     rows = [_read(p) for p in SESSIONS_DIR.glob("*.json")]
     rows = [r for r in rows if r]
@@ -95,10 +122,6 @@ def create(pid, requirement_ids, title=""):
             "title": title or (f"Analyse {', '.join(reqs)}" if reqs else "Nouvelle analyse"),
             "requirements": reqs, "messages": []}
     _write(SESSIONS_DIR / f"{sid}.json", data)
-    say(sid, "system", "Discussion ouverte. Choisissez les exigences à analyser (ou collez une nouvelle "
-                       "exigence), puis lancez l'Agent Analyste."
-        + ("" if llm.is_configured() else f"\n{llm.missing_key_message()} : les agents utiliseront "
-                                           "les propositions existantes et leurs solutions sans LLM."))
     return get(sid)
 
 
@@ -235,3 +258,78 @@ def start(sid, action, **kwargs):
         finally:
             _BUSY.pop(sid, None)
     threading.Thread(target=work, daemon=True).start()
+
+
+# ------------------------------------------------------------------ chat libre
+SUGGESTIONS = [
+    ("search", "Analyse l'exigence REQ-11 sur les pénalités de retard"),
+    ("list", "Où en sont les exigences ?"),
+    ("play", "Exécute tous les tests et vérifie les échecs"),
+    ("bug", "Lance les tests avec le bug de démonstration"),
+    ("code", "Génère les tests des exigences validées"),
+    ("doc", "Rédige les rapports pour les développeurs et la QA"),
+]
+HELP = ("Je coordonne quatre agents. Vous pouvez écrire par exemple : « Analyse REQ-11 » "
+        "(l'Analyste propose des cas à valider), « Génère les tests de REQ-11 », « Exécute les "
+        "tests » (ajoutez « avec le bug » pour la démo du Vérificateur), « Rédige les rapports », "
+        "ou « Où en sont les exigences ? ».")
+
+
+def status_text(req_ids=None):
+    lines = []
+    for r in req_ids or workflow.requirement_ids():
+        st = workflow.requirement_status(r)
+        c = st["counts"]
+        extra = f", {c['pending']} cas en attente de validation" if c["pending"] else ""
+        lines.append(f"• {r} {workflow.requirement_title(r)} : {st['stage']} ({st['validated']} cas validés{extra})")
+    verdicts = _read(REPORTS_DIR / "verdicts.json")
+    if verdicts:
+        s = verdicts["summary"]
+        lines.append(f"Dernière exécution : {verdicts['failed_tests']} échec(s) sur {verdicts['total_tests']} tests "
+                     f"({s['bug_application']} bug(s) de l'application, {s['test_incorrect']} test(s) incorrect(s)).")
+    return "\n".join(lines)
+
+
+def handle_message(sid, text):
+    """Message libre : l'Orchestrateur choisit l'action, puis l'agent concerné répond dans le fil."""
+    from agents.orchestrator import Orchestrator
+    session = get(sid)
+    say(sid, "user", text)
+    if any(_BUSY.values()):
+        say(sid, "system", "Un agent travaille déjà : attendez la fin de son message.", kind="error")
+        return
+    if session["title"] == "Nouvelle analyse":
+        update(sid, title=text[:70] + ("…" if len(text) > 70 else ""))
+    _BUSY[sid] = "Orchestrateur"
+    try:
+        d = Orchestrator().interpret(text, session["requirements"])
+    finally:
+        _BUSY.pop(sid, None)
+    reqs = d["requirements"]
+    if reqs and reqs != session["requirements"]:
+        update(sid, requirements=reqs)
+    action = d["action"]
+    if action in NEEDS_REQS and not reqs:
+        action = "help"
+        d["reply"] = "Sur quelles exigences ? Citez-les (ex. REQ-11) ou écrivez « toutes »."
+    if action == "status":
+        from agents.orchestrator import requirements_in
+        asked = requirements_in(text, workflow.requirement_ids())
+        say(sid, "system", status_text(asked or None), source=d["source"])
+        return
+    if action == "help":
+        say(sid, "system", d.get("reply") or HELP, source=d["source"])
+        return
+    kwargs = {}
+    if action in ("analyse", "generate"):
+        kwargs["req_ids"] = reqs
+    if action == "execute":
+        kwargs = {"req_ids": reqs or workflow.requirement_ids(), "demo_bug": bool(d.get("demo_bug"))}
+    if action == "report":
+        kwargs["feedback"] = d.get("feedback", "")
+    say(sid, "system", (d.get("reply") or f"Je confie la demande à l'{ACTIONS[action][0]}.")
+        + f"  [{d['source']}]", requirement_ids=reqs)
+    start(sid, action, **kwargs)
+
+
+NEEDS_REQS = ("analyse", "generate")

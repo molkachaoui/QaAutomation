@@ -109,6 +109,7 @@ python -m ui                       # 8. page « Rapports » : relire, corriger, 
 
 | Agent | Entrées | Sortie | Garde-fous |
 |---|---|---|---|
+| **Orchestrateur** (`agents/orchestrator.py`, `orchestrator.v1`) | message libre du testeur, exigences existantes | une action (analyser, générer, exécuter, rapports, état) | réponse JSON validée ; sans clé ou en cas d'échec, règles par mots-clés |
 | **Analyste** (`agents/analyst.py`, `analyst.v1`) | exigence, contrat d'API, 4 cas validés similaires (RAG BM25), motifs des rejets/modifications passés | `cases/proposed/REQ-XX.json`, chaque cas « en attente » | schéma JSON validé avec nouvelle tentative ; rien n'est publié sans humain |
 | **Générateur** (`agents/test_writer.py`, `test_writer.v1`) | cas validés, contrat, fixtures, leçons de la mémoire | `tests/generated/test_req_xx.py` | jusqu'à 3 itérations : compilation, un marqueur par cas, aucune URL en dur, pas de comparaison du texte des messages d'erreur, imports et fixtures autorisés, `pytest --collect-only`. Il ne corrige jamais un test d'après les résultats de l'application (ce serait masquer un bug) |
 | **Vérificateur** (`agents/verifier.py`, `verifier.v1`) | test en échec, son code, le cas validé, l'exigence | `reports/verdicts.json` | règles d'abord (voir ci-dessous), LLM seulement pour les cas restants, arbitrage humain dans la page « Verdicts » |
@@ -138,16 +139,21 @@ Mémoire (`memory/`, versionnée, fichiers JSON Lines lisibles) :
 python -m ui          # puis ouvrir http://127.0.0.1:8000
 ```
 
-L'écran principal est organisé comme une conversation avec les agents :
+L'interface reprend la logique d'un assistant conversationnel :
 
-- **Accueil (Projets)** : filtre par projet, scénarios de test validés par exigence (avec recherche),
-  discussions passées, rapports publiés, et le bouton **Nouvelle analyse**.
-- **Discussion** : à gauche, le chat. On choisit les exigences (ou on colle une nouvelle exigence),
-  puis on lance *Analyser*, *Générer les tests*, *Exécuter + vérifier* (option « bug de démo ») et
-  *Rédiger les rapports*. Chaque agent répond dans le fil ; les cas proposés s'acceptent, se modifient
-  ou se rejettent directement dans le chat (validation n°1), et les brouillons de rapport s'y
-  approuvent (validation n°2). À droite, des onglets : exigences, journal des prompts de la
-  discussion, métriques, verdicts. Les discussions sont conservées dans `memory/sessions/`.
+- **Barre latérale** : Analyses, Nouvelle analyse, scénarios et traçabilité, cas à valider ; les
+  **espaces** (un par projet / système sous test, filtrables) ; les analyses récentes ; les outils.
+- **Accueil « Analyses »** : une carte par analyse (exigences ciblées, date, nombre de cas, statut :
+  nouvelle, cas à valider, bugs détectés, rapport publié), filtres par statut, vue grille ou liste,
+  puis les scénarios de test validés du projet.
+- **Discussion** : on écrit librement (« Analyse REQ-11 », « Lance les tests avec le bug »,
+  « Où en sont les exigences ? », « Rédige les rapports, plus court ») ou on part d'une suggestion.
+  L'**Agent Orchestrateur** (`agents/orchestrator.py`, prompt `orchestrator.v1`) choisit l'action ;
+  sans clé, des règles par mots-clés prennent le relais. Chaque agent répond dans le fil : les cas
+  proposés s'acceptent, se modifient ou se rejettent dans le chat (validation n°1) et les brouillons
+  de rapport s'y approuvent (validation n°2). À droite : exigences, journal des prompts de
+  l'analyse, métriques, verdicts. Les discussions sont conservées dans `memory/sessions/`.
+  Le nom affiché se règle avec `QA_USER_NAME` dans `.env`.
 
 Les pages ci-dessous restent disponibles depuis le menu :
 

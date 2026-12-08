@@ -11,6 +11,7 @@ import html
 import json
 import os
 import re
+import threading
 
 from flask import Flask, abort, jsonify, redirect, render_template, request, send_file, url_for
 
@@ -176,6 +177,42 @@ def flow_summary():
     }
 
 
+ICONS = {
+    "grid": '<rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/>',
+    "chat": '<path d="M5 18l-1 3 4-1.5A8 8 0 1 0 5 18z"/>',
+    "db": '<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/>',
+    "check": '<path d="M5 12l4 4 10-10"/>',
+    "bolt": '<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>',
+    "shield": '<path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z"/>',
+    "doc": '<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/>',
+    "list": '<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>',
+    "chart": '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+}
+
+
+def icon(name):
+    from markupsafe import Markup
+    return Markup(f'<svg class="ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" '
+                  f'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">{ICONS[name]}</svg>')
+
+
+def sidebar():
+    """Données de la barre latérale, présentes sur toutes les pages."""
+    all_sessions = sessions.sessions()
+    projects = [{**p, "n": sum(s["project"] == p["id"] for s in all_sessions)} for p in sessions.projects()]
+    user = os.environ.get("QA_USER_NAME", "Testeur QA")
+    cfg = llm_config()
+    sid = (request.view_args or {}).get("sid")
+    current = next((s for s in all_sessions if s["id"] == sid), None)
+    return {"projects": projects, "n_sessions": len(all_sessions), "recent": all_sessions[:5],
+            "pid": request.args.get("projet") or (current or {}).get("project") or projects[0]["id"],
+            "sid": sid, "current_empty": bool(current) and len(current["messages"]) == 0,
+            "pending": sum(workflow.review_counts(workflow.proposal(r))["pending"]
+                           for r in workflow.requirement_ids()),
+            "user": user, "initials": "".join(w[0] for w in user.split()[:2]).upper(),
+            "model": f"{cfg['provider']} · {cfg['model']}" if cfg.get("key") else f"{cfg['provider']} · sans clé"}
+
+
 def _check_req(req_id):
     if not REQ_ID.match(req_id) or not (REQ_DIR / f"{req_id}.md").exists():
         abort(404)
@@ -188,7 +225,7 @@ def create_ui():
 
     @ui.context_processor
     def _globals():
-        return {"nav": request.endpoint}
+        return {"nav": request.endpoint, "icon": icon, "side": sidebar()}
 
     # ------------------------------------------------ accueil : projets et discussions
     @ui.get("/")
@@ -215,7 +252,7 @@ def create_ui():
             abort(404)
         reqs = [{"id": r, "title": workflow.requirement_title(r)} for r in workflow.requirement_ids()]
         return render_template("session.html", s=s, proj=sessions.project(s["project"]), reqs=reqs,
-                               cfg=llm_config(), roles=sessions.ROLES)
+                               cfg=llm_config(), roles=sessions.ROLES, suggestions=sessions.SUGGESTIONS)
 
     @ui.get("/api/discussions/<sid>")
     def api_session(sid):
@@ -259,10 +296,12 @@ def create_ui():
         labels = {"analyse": "Analyser les exigences", "generate": "Générer les tests",
                   "execute": "Exécuter les tests et vérifier", "report": "Rédiger les rapports"}
         kwargs = {}
-        if action in ("analyse", "generate", "execute"):
+        if action in ("analyse", "generate"):
             if not s["requirements"]:
-                return jsonify({"error": "Choisissez d'abord au moins une exigence."}), 400
+                return jsonify({"error": "Choisissez d'abord au moins une exigence (bouton ◎ sous la zone de saisie)."}), 400
             kwargs["req_ids"] = s["requirements"]
+        if action == "execute":
+            kwargs["req_ids"] = s["requirements"] or workflow.requirement_ids()
         if action == "execute":
             kwargs["demo_bug"] = bool(body.get("demo_bug"))
         if action == "report":
@@ -276,6 +315,22 @@ def create_ui():
             sessions.say(sid, "system", str(exc), kind="error")
             return jsonify({"error": str(exc)}), 409
         return jsonify({"started": action}), 202
+
+    @ui.post("/api/discussions/<sid>/message")
+    def api_session_message(sid):
+        if not sessions.get(sid):
+            abort(404)
+        text = ((request.get_json(silent=True) or {}).get("text") or "").strip()
+        if not text:
+            return jsonify({"error": "Message vide"}), 400
+
+        def work():
+            try:
+                sessions.handle_message(sid, text)
+            except Exception as exc:  # le chat doit toujours recevoir une réponse
+                sessions.say(sid, "system", f"Échec : {exc}", kind="error")
+        threading.Thread(target=work, daemon=True).start()
+        return jsonify({"accepted": True}), 202
 
     # cartes interactives du chat (même logique que les pages de validation)
     @ui.get("/api/proposition/<req_id>")

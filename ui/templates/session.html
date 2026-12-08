@@ -1,41 +1,48 @@
 {% extends "base.html" %}{% block title %}{{ s.title }}{% endblock %}
-{% block main_class %}wide{% endblock %}
+{% block main_class %}chatmode{% endblock %}
 {% block content %}
-<div class="chat-layout">
-<section class="chat">
-  <div class="chat-head">
-    <div><a href="/?projet={{ s.project }}" class="muted">← {{ proj.name if proj else s.project }}</a>
-      <h1 style="margin:2px 0 0;font-size:1.2rem">{{ s.title }}</h1></div>
-    <span class="pill {{ 'ok' if cfg.key else 'na' }}" title="fournisseur LLM">{{ cfg.provider }} · {{ cfg.model if cfg.key else 'sans clé' }}</span>
+<div class="topbar">
+  <a class="back" href="/?projet={{ s.project }}">← Analyses</a>
+  <span class="ttl-badge">✦</span><span class="ttl" id="ttl">{{ s.title }}</span>
+  <span style="flex:1"></span>
+  <span class="state-pill"><span class="dot {{ '' if cfg.key else 'off' }}"></span>{{ ('Modèle prêt · ' ~ cfg.model) if cfg.key else 'Sans clé LLM · règles' }}</span>
+  <button class="back" onclick="refreshPanel()">⟳ Rafraîchir</button>
+</div>
+<div class="chatgrid">
+<section class="convo">
+  <div id="thread" class="thread">
+    <div class="welcome" id="welcome" {{ 'hidden' if s.messages }}>
+      <h2>Bienvenue dans QA Agents</h2>
+      <p>Demandez ce que vous voulez tester, comme vous le demanderiez à votre équipe QA. Pas d'idée ? Choisissez un point de départ.</p>
+      <div class="sugg">
+        {% set tones = {'search': ('#fdeee3', '↗'), 'list': ('#ece9fb', '▦'), 'play': ('#e3f5ea', '●'), 'bug': ('#fbe6ec', '★'), 'code': ('#e5edf8', '⇅'), 'doc': ('#f1efea', '✎')} %}
+        {% for k, label in suggestions %}<button data-q="{{ label }}"><span class="si" style="background:{{ tones[k][0] }}">{{ tones[k][1] }}</span>{{ label }}<span class="plus">+</span></button>{% endfor %}
+      </div>
+    </div>
   </div>
-  <div id="thread" class="thread"></div>
   <div id="busy" class="busy" hidden><span class="spin"></span><span id="busy-label"></span></div>
-
-  <div class="composer">
-    <div class="req-picker">
-      <span class="muted" style="font-size:.82rem">Exigences :</span>
-      {% for r in reqs %}<button type="button" class="chip {{ 'on' if r.id in s.requirements }}" data-req="{{ r.id }}" title="{{ r.title }}">{{ r.id }}</button>{% endfor %}
+  <div class="composer2">
+    <div class="row1">
+      <textarea id="q" rows="1" placeholder="Posez votre question ou décrivez ce qu'il faut tester…"></textarea>
+      <button class="send" id="send" title="Envoyer">➤</button>
     </div>
-    <div class="actions-row">
-      <button class="primary act" data-action="analyse">1. Analyser</button>
-      <button class="act" data-action="generate" {{ 'disabled title="clé LLM absente"' if not cfg.key }}>2. Générer les tests</button>
-      <button class="act" data-action="execute">3. Exécuter + vérifier</button>
-      <label class="muted demo-bug"><input type="checkbox" id="demo-bug"> bug de démo</label>
-      <button class="act" data-action="report">4. Rédiger les rapports</button>
-    </div>
-    <div class="row" style="align-items:flex-end">
-      <textarea id="newreq" rows="2" placeholder="Collez ici une nouvelle exigence (titre sur la première ligne, critères d'acceptation ensuite)…"></textarea>
-      <button id="addreq">Ajouter l'exigence</button>
+    <div class="row2">
+      <div class="pick"><button type="button" id="pickbtn">◎ <span id="picklabel">{{ s.requirements|join(', ') if s.requirements else 'Laisser les agents choisir' }}</span> ▾</button>
+        <div class="pop" id="pop" hidden>
+          {% for r in reqs %}<button type="button" class="chip {{ 'on' if r.id in s.requirements }}" data-req="{{ r.id }}" title="{{ r.title }}">{{ r.id }}</button>{% endfor %}
+        </div></div>
+      <button class="qa" data-a="analyse">Analyser</button><button class="qa" data-a="generate">Générer</button>
+      <button class="qa" data-a="execute">Exécuter</button><button class="qa" data-a="report">Rapports</button>
+      <button class="qa" id="pastebtn">+ Coller une exigence</button>
+      <span style="flex:1"></span><span class="muted">Entrée pour envoyer</span>
     </div>
   </div>
+  <p class="footnote">Chaque cas, test et verdict est tracé jusqu'à l'exigence et au prompt qui l'ont produit.</p>
 </section>
-
 <aside class="side">
   <nav class="tabs">
-    <button data-tab="req" class="on">Exigences</button>
-    <button data-tab="log">Journal des prompts</button>
-    <button data-tab="met">Métriques</button>
-    <button data-tab="ver">Verdicts</button>
+    <button data-tab="req" class="on">Exigences</button><button data-tab="log">Journal</button>
+    <button data-tab="met">Métriques</button><button data-tab="ver">Verdicts</button>
   </nav>
   <div class="tab-body" id="tab-req"></div>
   <div class="tab-body" id="tab-log" hidden></div>
@@ -50,7 +57,7 @@ const SID = {{ s.id|tojson }}, ROLES = {{ roles|tojson }};
 const $ = (q, el = document) => el.querySelector(q);
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const thread = $('#thread');
-let seen = 0, busy = false, timer = null;
+let seen = 0, busy = false, timer = null, pasteMode = false;
 
 async function api(url, body){
   const r = await fetch(url, body === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
@@ -60,14 +67,13 @@ async function api(url, body){
 }
 function flash(msg){ const d = document.createElement('div'); d.className = 'msg system error';
   d.innerHTML = `<div class="who">Interface</div><div class="bubble">${esc(msg)}</div>`; thread.appendChild(d); scrollDown(true); }
-function scrollDown(force){ if(force || thread.scrollHeight - thread.scrollTop - thread.clientHeight < 120) thread.scrollTop = thread.scrollHeight; }
+function scrollDown(){ thread.scrollTop = thread.scrollHeight; }
 
-// ---------------------------------------------------------------- messages
 function renderMessage(m){
+  $('#welcome').hidden = true;
   const el = document.createElement('div');
   el.className = `msg ${m.role} ${m.kind}`;
-  const time = m.at ? m.at.slice(11, 16) : '';
-  el.innerHTML = `<div class="who">${esc(ROLES[m.role] || m.role)} <span class="muted">${time}</span></div>
+  el.innerHTML = `<div class="who">${esc(ROLES[m.role] || m.role)} <span class="muted">${m.at ? m.at.slice(11, 16) : ''}</span></div>
     <div class="bubble">${esc(m.text).replace(/\n/g, '<br>')}</div><div class="extra"></div>`;
   const extra = $('.extra', el);
   if(m.kind === 'cases') loadCases(extra, m.requirement_id);
@@ -198,38 +204,55 @@ async function approve(btn, key){
 }
 function redo(){ const fb = $('#fb').value.trim(); if(!fb){ $('#fb').focus(); return; } act('report', {feedback: fb}); }
 
-// ---------------------------------------------------------------- actions et suivi
-async function act(action, extra = {}){
-  try { await api(`/api/discussions/${SID}/action`, {action, demo_bug: $('#demo-bug').checked, ...extra}); poll(); }
-  catch(e){ flash(e.message); }
+
+// ---------------------------------------------------------------- saisie libre et actions
+const q = $('#q');
+q.addEventListener('input', () => { q.style.height = 'auto'; q.style.height = Math.min(q.scrollHeight, 220) + 'px'; });
+q.addEventListener('keydown', e => { if(e.key === 'Enter' && !e.shiftKey && !pasteMode){ e.preventDefault(); send(); } });
+$('#send').onclick = send;
+async function send(){
+  const text = q.value.trim(); if(!text) return;
+  try {
+    if(pasteMode){ await api(`/api/discussions/${SID}/nouvelle-exigence`, {text}); togglePaste(false); location.reload(); return; }
+    q.value = ''; q.style.height = 'auto';
+    await api(`/api/discussions/${SID}/message`, {text}); busy = true; setTimeout(poll, 400);
+  } catch(e){ flash(e.message); }
 }
-document.querySelectorAll('button.act').forEach(b => b.onclick = () => act(b.dataset.action));
+document.querySelectorAll('.sugg button').forEach(b => b.onclick = () => { q.value = b.dataset.q; send(); });
+async function act(action, extra = {}){
+  try { await api(`/api/discussions/${SID}/action`, {action, ...extra}); setTimeout(poll, 300); }
+  catch(e){ flash(e.message); poll(); }
+}
+document.querySelectorAll('.qa[data-a]').forEach(b => b.onclick = () => act(b.dataset.a));
+function togglePaste(on){ pasteMode = on; $('#pastebtn').classList.toggle('on', on);
+  q.placeholder = on ? "Collez l'exigence : titre sur la première ligne, critères d'acceptation ensuite (Maj+Entrée pour aller à la ligne)…" : "Posez votre question ou décrivez ce qu'il faut tester…";
+  $('#send').title = on ? "Ajouter l'exigence" : 'Envoyer'; q.rows = on ? 5 : 1; q.focus(); }
+$('#pastebtn').onclick = () => togglePaste(!pasteMode);
+$('#pickbtn').onclick = () => { $('#pop').hidden = !$('#pop').hidden; };
+document.addEventListener('click', e => { if(!e.target.closest('.pick')) $('#pop').hidden = true; });
 document.querySelectorAll('.chip').forEach(c => c.onclick = async () => {
   c.classList.toggle('on');
   const ids = [...document.querySelectorAll('.chip.on')].map(x => x.dataset.req);
+  $('#picklabel').textContent = ids.length ? ids.join(', ') : 'Laisser les agents choisir';
   await api(`/api/discussions/${SID}/exigences`, {ids}); poll(); refreshPanel();
 });
-$('#addreq').onclick = async () => {
-  const text = $('#newreq').value.trim(); if(!text){ $('#newreq').focus(); return; }
-  try { const d = await api(`/api/discussions/${SID}/nouvelle-exigence`, {text}); location.reload(); }
-  catch(e){ flash(e.message); }
-};
 
 async function poll(){
   clearTimeout(timer);
   try {
     const d = await api(`/api/discussions/${SID}?since=${seen}`);
     d.messages.forEach(renderMessage);
-    if(d.messages.length){ scrollDown(true); refreshPanel(); }
-    seen = d.total;
-    busy = !!d.busy;
+    if(d.messages.length){ scrollDown(); refreshPanel(); }
+    seen = d.total; busy = !!d.busy;
+    $('#ttl').textContent = d.title;
+    document.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', d.requirements.includes(c.dataset.req)));
+    $('#picklabel').textContent = d.requirements.length ? (d.requirements.length > 4 ? `${d.requirements.length} exigences` : d.requirements.join(', ')) : 'Laisser les agents choisir';
     $('#busy').hidden = !busy; $('#busy-label').textContent = busy ? `${d.busy} travaille…` : '';
-    document.querySelectorAll('button.act').forEach(b => { if(!b.title) b.disabled = busy; });
+
   } catch(e){}
-  timer = setTimeout(poll, busy ? 1200 : 4000);
+  timer = setTimeout(poll, busy ? 1000 : 4000);
 }
 
-// ---------------------------------------------------------------- panneau de droite
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
   document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
   document.querySelectorAll('.tab-body').forEach(t => t.hidden = t.id !== `tab-${b.dataset.tab}`);
@@ -240,13 +263,13 @@ async function refreshPanel(){
   $('#tab-req').innerHTML = d.requirements.length ? d.requirements.map(r => `<div class="card req">
       <div class="row" style="justify-content:space-between"><b>${r.id} — ${esc(r.title)}</b><span class="pill info">${esc(r.status.stage)}</span></div>
       ${r.html}<div class="muted" style="font-size:.85rem">${r.status.validated} cas validés · <a href="/exigences/${r.id}">traçabilité</a></div></div>`).join('')
-    : '<div class="empty">Sélectionnez des exigences sous le chat.</div>';
+    : '<div class="empty">Aucune exigence ciblée. Citez-en une dans votre message (ex. REQ-11) ou choisissez-la avec ◎.</div>';
   $('#tab-log').innerHTML = d.calls.length ? `<table><tr><th>Heure</th><th>Agent</th><th>Objet</th><th>Tokens</th><th></th></tr>${d.calls.map(c => `<tr>
       <td class="num">${esc(c.timestamp.slice(11, 19))}</td><td>${esc(c.step)}</td><td>${esc(c.item)}</td>
       <td class="num">${c.input_tokens ?? '?'} / ${c.output_tokens ?? '?'}</td>
       <td>${c.detail_file ? `<a href="/journal/${esc(c.detail_file.split('/').pop())}" target="_blank">détail</a>` : ''}</td></tr>`).join('')}</table>
       <p class="muted" style="font-size:.82rem">Modèle : ${esc(d.calls[0].provider)} / ${esc(d.calls[0].model)}</p>`
-    : '<div class="empty">Aucun appel LLM depuis l\'ouverture de cette discussion. <a href="/journal">Journal complet</a></div>';
+    : '<div class="empty">Aucun appel LLM depuis l\'ouverture de cette analyse. <a href="/journal">Journal complet</a></div>';
   const m = d.metrics || {};
   const rows = [['Taux de réussite', pct(m.pass_rate), `${m.tests_passed ?? '?'} / ${m.tests_total ?? '?'} tests`],
     ['Tests exécutables', pct(m.executable_rate), m.compilable_files || ''],
@@ -256,7 +279,7 @@ async function refreshPanel(){
     ['Cas IA acceptés sans modification', pct(m.acceptance_rate), m.review ? `${m.review.reviewed} cas relus` : '']];
   $('#tab-met').innerHTML = m.generated_at ? `<table>${rows.map(r => `<tr><td>${r[0]}</td><td class="num"><b>${r[1]}</b></td><td class="muted">${esc(r[2])}</td></tr>`).join('')}</table>
       <p class="muted" style="font-size:.82rem">Rapport du ${esc(m.generated_at.replace('T', ' '))} · <a href="/rapport">rapport HTML complet</a></p>`
-    : '<div class="empty">Pas encore de métriques : lancez « Rédiger les rapports » ou le pipeline complet.</div>';
+    : '<div class="empty">Pas encore de métriques : demandez « Exécute les tests ».</div>';
   const v = d.verdicts;
   $('#tab-ver').innerHTML = v ? `<p class="muted" style="font-size:.86rem">${v.failed_tests} échec(s) sur ${v.total_tests} tests · ${v.generated_at.slice(0, 16).replace('T', ' ')}</p>${renderVerdicts(v.verdicts)}`
     : '<div class="empty">Pas encore de verdicts.</div>';
