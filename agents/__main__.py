@@ -3,12 +3,14 @@
     python -m agents status                    état de chaque exigence dans le flux
     python -m agents analyse [REQ-01 ...]      Agent Analyste -> cas proposés (cases/proposed/)
     python -m agents approve REQ-01 [--all]    validation n°1 en ligne de commande (l'interface est conseillée)
-    python -m agents generate [REQ-01 ...]     Agent Générateur -> tests pytest (exigences validées)
+    python -m agents generate [REQ-01 ...]     Agent Générateur -> code de test PROPOSÉ (tests_proposed/)
+    python -m agents approve-tests [REQ-01 ...] [--reject MOTIF]
+                                               validation humaine du code avant toute exécution
     python -m agents verify [--no-llm]         Agent Vérificateur sur reports/results.json
     python -m agents report [--feedback "..."] Agent Rapporteur -> brouillons (validation n°2 dans l'interface)
     python -m agents seed                      initialise la mémoire avec les cas validés existants
 
-La validation humaine (cas et rapports) se fait de préférence dans l'interface : python -m ui
+La validation humaine (cas, code de test et rapports) se fait de préférence dans l'interface : python -m ui
 """
 import argparse
 import sys
@@ -112,12 +114,39 @@ def cmd_generate(args):
             path, history = agent.run(req_id)
             left = history[-1]["issues"]
             print(f"   {path.name} : {len(history)} itération(s)"
-                  + (f", {len(left)} problème(s) restant(s)" if left else ", contrôles OK"))
+                  + (f", {len(left)} problème(s) restant(s)" if left else ", contrôles OK")
+                  + " -> EN ATTENTE de validation (interface ou `python -m agents approve-tests`)")
         except (RuntimeError, ValueError, llm.LLMError) as exc:
             print(f"   ÉCHEC : {str(exc)[:300]}")
             failed.append(req_id)
     if failed:
         print(f"Relancer : python -m agents generate {' '.join(failed)}")
+    return 1 if failed else 0
+
+
+def cmd_approve_tests(args):
+    """Validation humaine du code de test généré, en ligne de commande."""
+    pending = {p["requirement_id"]: p for p in workflow.pending_tests()}
+    if not pending:
+        print("Aucun code de test en attente de validation.")
+        return 0
+    targets = args.ids or list(pending)
+    failed = 0
+    for req_id in targets:
+        if req_id not in pending:
+            print(f"{req_id} : rien en attente")
+            continue
+        try:
+            if args.reject is not None:
+                workflow.reject_test(req_id, args.reject)
+                print(f"{req_id} : code rejeté")
+            else:
+                decision, issues = workflow.approve_test(req_id)
+                print(f"{req_id} : code approuvé -> {workflow.test_file(req_id)}"
+                      + (f" ({len(issues)} remarque(s))" if issues else ""))
+        except ValueError as exc:
+            print(f"{req_id} : REFUSÉ, {exc}")
+            failed += 1
     return 1 if failed else 0
 
 
@@ -151,6 +180,8 @@ def main(argv=None):
     p.set_defaults(fn=cmd_approve)
     p = sub.add_parser("generate"); p.add_argument("ids", nargs="*"); p.add_argument("--force", action="store_true")
     p.set_defaults(fn=cmd_generate)
+    p = sub.add_parser("approve-tests"); p.add_argument("ids", nargs="*")
+    p.add_argument("--reject", metavar="MOTIF", default=None); p.set_defaults(fn=cmd_approve_tests)
     p = sub.add_parser("verify"); p.add_argument("--no-llm", action="store_true"); p.set_defaults(fn=cmd_verify)
     p = sub.add_parser("report"); p.add_argument("--feedback", default=""); p.set_defaults(fn=cmd_report)
     args = parser.parse_args(argv)

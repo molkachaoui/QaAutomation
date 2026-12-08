@@ -293,3 +293,4 @@ table.mini td,table.mini th{padding:7px 8px}table.mini .r{text-align:right;font-
 .tip{position:fixed;z-index:50;background:#111827;color:#fff;font-size:.78rem;padding:6px 9px;border-radius:7px;pointer-events:none;max-width:280px}
 .tip[hidden]{display:none}
 .tscroll{overflow-x:auto}.gadget{overflow:hidden}@media(max-width:700px){.shell>main.boardmode{padding:18px 14px}.trio{grid-template-columns:1fr}.hb{grid-template-columns:90px 1fr 30px}}
+.codebox{width:100%;min-height:320px;font:12.5px/1.5 ui-monospace,Consolas,monospace;border:1px solid var(--line);border-radius:9px;padding:12px;background:var(--soft);resize:vertical}

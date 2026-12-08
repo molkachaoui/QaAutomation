@@ -20,7 +20,9 @@ flowchart LR
     PR --> H1{{2. Validation humaine n°1<br/>accepter / modifier / rejeter}}
     H1 --> C[cases/*.json<br/>cas VALIDÉS]
     C -->|3. export_cases| Q[(Qase)]
-    C --> GE --> T[tests/generated/*.py]
+    C --> GE --> TP[tests_proposed/<br/>code JAMAIS exécuté]
+    TP --> HC{{4b. Validation humaine du code<br/>approuver / corriger / rejeter}}
+    HC --> T[tests/generated/*.py]
     T -->|5. pytest, couverture,<br/>mutmut, CI| E[reports/results.json]
     A[app/ API Flask + SQLite<br/>Docker] --- E
     E --> VE --> V[reports/verdicts.json]
@@ -100,7 +102,9 @@ python -m agents status            # où en est chaque exigence, taux d'acceptat
 python -m agents analyse REQ-11    # 1. l'Analyste propose des cas -> cases/proposed/REQ-11.json
 python -m ui                       # 2. page « Validation des cas » : accepter / modifier / rejeter, puis Publier
 python -m pipeline.export_cases    # 3. seuls les cas validés (cases/REQ-11.json) partent vers Qase
-python -m agents generate          # 4. le Générateur écrit les tests des exigences validées périmées
+python -m agents generate          # 4. le Générateur PROPOSE le code des tests -> tests_proposed/
+python -m ui                       # 4b. page « Cas à valider » : approuver, corriger ou rejeter le code
+                                   #     (ou : python -m agents approve-tests REQ-11 [--reject "motif"])
 python -m pytest tests             # 5. exécution (outil déterministe)
 python -m agents verify            # 6. le Vérificateur classe chaque échec
 python -m agents report            # 7. le Rapporteur écrit les brouillons
@@ -111,7 +115,7 @@ python -m ui                       # 8. page « Rapports » : relire, corriger, 
 |---|---|---|---|
 | **Orchestrateur** (`agents/orchestrator.py`, `orchestrator.v1`) | message libre du testeur, exigences existantes | une action (analyser, générer, exécuter, rapports, état) | réponse JSON validée ; sans clé ou en cas d'échec, règles par mots-clés |
 | **Analyste** (`agents/analyst.py`, `analyst.v1`) | exigence, contrat d'API, 4 cas validés similaires (RAG BM25), motifs des rejets/modifications passés | `cases/proposed/REQ-XX.json`, chaque cas « en attente » | schéma JSON validé avec nouvelle tentative ; rien n'est publié sans humain |
-| **Générateur** (`agents/test_writer.py`, `test_writer.v1`) | cas validés, contrat, fixtures, leçons de la mémoire | `tests/generated/test_req_xx.py` | jusqu'à 3 itérations : compilation, un marqueur par cas, aucune URL en dur, pas de comparaison du texte des messages d'erreur, imports et fixtures autorisés, `pytest --collect-only`. Il ne corrige jamais un test d'après les résultats de l'application (ce serait masquer un bug) |
+| **Générateur** (`agents/test_writer.py`, `test_writer.v1`) | cas validés, contrat, fixtures, leçons de la mémoire | `tests_proposed/test_req_xx.py`, puis `tests/generated/` après **validation humaine du code** | jusqu'à 3 itérations de contrôles **statiques**, sans exécuter une seule ligne : compilation, un marqueur par cas, aucune URL en dur, pas de comparaison du texte des messages d'erreur, imports en liste blanche, appels interdits (`eval`, `exec`, `open`, `__import__`…), fixtures connues. Le code n'est importé par `pytest --collect-only` qu'après approbation humaine. Il ne corrige jamais un test d'après les résultats de l'application (ce serait masquer un bug) |
 | **Vérificateur** (`agents/verifier.py`, `verifier.v1`) | test en échec, son code, le cas validé, l'exigence | `reports/verdicts.json` | règles d'abord (voir ci-dessous), LLM seulement pour les cas restants, arbitrage humain dans la page « Verdicts » |
 | **Rapporteur** (`agents/reporter.py`, `reporter.v1`) | métriques, verdicts, statistiques de revue et du Générateur | `reports/drafts/` : `rapport_developpeurs.md`, `synthese_qa.md` | tous les chiffres et tableaux sont calculés par le code ; le LLM rédige seulement la synthèse et les recommandations |
 
@@ -246,7 +250,8 @@ pipeline/
 ui/                  interface web : projets, discussions avec les agents (sessions.py), validations, verdicts, rapports
 projects/            un fichier par projet (système sous test)
 tests/conftest.py    fixtures (API locale ou BASE_URL), export de reports/results.json
-tests/generated/     tests générés (un fichier par exigence, marqueur @pytest.mark.case)
+tests_proposed/      code de test proposé par le Générateur, en attente de validation humaine (jamais exécuté)
+tests/generated/     tests approuvés (un fichier par exigence, marqueur @pytest.mark.case) : seul code exécuté
 .github/workflows/qa.yml   pipeline CI
 Dockerfile, docker-compose.yml, Makefile, run_demo.py
 ```

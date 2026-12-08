@@ -208,7 +208,7 @@ def sidebar():
             "pid": request.args.get("projet") or (current or {}).get("project") or projects[0]["id"],
             "sid": sid, "current_empty": bool(current) and len(current["messages"]) == 0,
             "pending": sum(workflow.review_counts(workflow.proposal(r))["pending"]
-                           for r in workflow.requirement_ids()),
+                           for r in workflow.requirement_ids()) + len(workflow.pending_tests()),
             "user": user, "initials": "".join(w[0] for w in user.split()[:2]).upper(),
             "model": f"{cfg['provider']} · {cfg['model']}" if cfg.get("key") else f"{cfg['provider']} · sans clé"}
 
@@ -490,6 +490,42 @@ def create_ui():
             abort(404)
         return send_file(path)
 
+    # ----------------------------------------------- validation humaine du code de test généré
+    def _review_code(req_id, action, code=None, reason=""):
+        if action == "approve":
+            decision, issues = workflow.approve_test(req_id, code)
+            return (f"{req_id} : code {'approuvé tel quel' if decision == 'accepted' else 'approuvé avec vos corrections'}"
+                    f", il sera exécuté à la prochaine campagne." + (f" Remarques : {' / '.join(issues)}" if issues else ""))
+        if action == "reject":
+            workflow.reject_test(req_id, reason)
+            return f"{req_id} : code rejeté, il ne sera pas exécuté. Le motif est retenu pour le Générateur."
+        raise ValueError("Action inconnue")
+
+    @ui.get("/api/code/<req_id>")
+    def api_code(req_id):
+        _check_req(req_id)
+        return jsonify({"proposed": workflow.proposed_test(req_id)})
+
+    @ui.post("/api/code/<req_id>")
+    def api_code_review(req_id):
+        _check_req(req_id)
+        body = request.get_json(silent=True) or {}
+        try:
+            return jsonify({"ok": True, "message": _review_code(req_id, body.get("action"), body.get("code"),
+                                                                 (body.get("reason") or "").strip())})
+        except ValueError as exc:
+            return jsonify({"ok": False, "error": str(exc)}), 400
+
+    @ui.post("/validation/code/<req_id>")
+    def code_review(req_id):
+        _check_req(req_id)
+        try:
+            msg = _review_code(req_id, request.form.get("action"), request.form.get("code"),
+                               request.form.get("reason", "").strip())
+            return redirect(url_for("validation", msg=msg))
+        except ValueError as exc:
+            return redirect(url_for("validation", err=str(exc)))
+
     # ----------------------------------------------- validation humaine n°1 : cas
 
     @ui.get("/validation")
@@ -497,7 +533,8 @@ def create_ui():
         rows = [{"id": r, "title": workflow.requirement_title(r), **workflow.requirement_status(r)}
                 for r in workflow.requirement_ids()]
         return render_template("validation.html", rows=rows, stats=workflow.acceptance_stats(),
-                               cfg=llm_config(), msg=request.args.get("msg"))
+                               cfg=llm_config(), msg=request.args.get("msg"), err=request.args.get("err"),
+                               code=workflow.pending_tests(), code_stats=workflow.test_review_stats())
 
     @ui.get("/validation/<req_id>")
     def validation_req(req_id):

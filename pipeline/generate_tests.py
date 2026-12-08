@@ -1,4 +1,8 @@
-"""Étape 3 : cas de test JSON -> tests pytest (tests/generated/test_req_XX.py) via LLM.
+"""Étape 3 : cas de test JSON -> tests pytest PROPOSÉS (tests_proposed/test_req_XX.py) via LLM.
+
+Le code généré n'est jamais exécuté directement : il attend la validation humaine
+(interface, page « Cas à valider », ou `python -m agents approve-tests`) avant de passer
+dans tests/generated/.
 
 Chaque fichier généré est contrôlé (compilation + collecte pytest). Les statistiques
 servent à la métrique « taux de tests générés exécutables ».
@@ -40,9 +44,8 @@ def generate(req_id, cases, retries=1):
             print(f"  ! {req_id} tentative {attempt + 1} : erreur de syntaxe ligne {exc.lineno}")
             prompt = (user + f"\n\nTon code précédent ne compile pas ({exc.msg}, ligne "
                       f"{exc.lineno}). Renvoie le fichier complet corrigé.")
-    out = TESTS_DIR / f"test_{module_name(req_id)}.py"
-    out.write_text(code.rstrip() + "\n", encoding="utf-8")
-    return out
+    from agents import workflow
+    return workflow.save_proposed_test(req_id, code.rstrip() + "\n", source="pipeline.generate_tests")
 
 
 def check_file(path):

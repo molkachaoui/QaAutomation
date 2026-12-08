@@ -108,6 +108,8 @@
     <header><h2>Validation humaine</h2><a href="/validation">Cas à valider</a></header>
     <dl class="facts">
       <dt>Cas proposés par l'IA en attente</dt><dd><b class="{{ 'warnv' if k.pending }}">{{ k.pending }}</b></dd>
+      <dt>Code de test généré en attente</dt><dd><b class="{{ 'warnv' if k.code_pending }}">{{ k.code_pending }}</b></dd>
+      <dt>Code approuvé / corrigé / rejeté</dt><dd><b>{{ d.code_review.accepted }}</b> / <b>{{ d.code_review.modified }}</b> / <b>{{ d.code_review.rejected }}</b></dd>
       <dt>Cas relus par un humain</dt><dd><b>{{ d.review.reviewed }}</b></dd>
       <dt>Acceptés sans modification</dt><dd><b>{{ d.review.accepted }}</b>{% if d.review.acceptance_rate is not none %} <span class="muted">({{ d.review.acceptance_rate }} %)</span>{% endif %}</dd>
       <dt>Modifiés / rejetés</dt><dd><b>{{ d.review.modified }}</b> / <b>{{ d.review.rejected }}</b></dd>

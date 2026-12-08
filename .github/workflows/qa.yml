@@ -55,7 +55,7 @@ jobs:
       - name: "3. Export des cas VALIDÉS vers Qase"
         run: python -m pipeline.export_cases
 
-      - name: "4. Agent Générateur (optionnel) : tests des cas validés"
+      - name: "4. Agent Générateur (optionnel) : code de test PROPOSÉ, archivé pour validation humaine, jamais exécuté ici"
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.generate }}
         run: python -m agents generate
 
@@ -121,6 +121,7 @@ jobs:
           path: |
             reports/
             cases/proposed/
+            tests_proposed/
             memory/
             prompts/log/
             prompts/prompt_log.jsonl

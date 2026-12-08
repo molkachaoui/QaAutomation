@@ -200,8 +200,9 @@ def _generate(sid, req_ids):
         path, history = agent.run(req_id)
         left = history[-1]["issues"]
         detail = "; ".join(f"passe {h['iteration']} : {len(h['issues'])} problème(s)" for h in history)
-        say(sid, "test_writer", f"{req_id} : {path.name} écrit en {len(history)} itération(s) ({detail})."
-            + (f" Problèmes restants : {' / '.join(left)}" if left else " Contrôles OK."),
+        say(sid, "test_writer", f"{req_id} : code de test proposé en {len(history)} itération(s) ({detail})."
+            + (f" Problèmes restants : {' / '.join(left)}." if left else " Contrôles statiques OK.")
+            + " Il ne sera exécuté qu'après ton approbation ci-dessous.",
             kind="tests", requirement_id=req_id, file=path.name)
 
 

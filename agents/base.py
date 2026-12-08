@@ -25,6 +25,15 @@ class Agent:
     def contract():
         return API_CONTRACT.read_text(encoding="utf-8")
 
+    @staticmethod
+    def last_model():
+        import os
+        try:
+            p = llm.provider()
+            return f"{p.name}/{os.environ.get('LLM_MODEL') or p.default_model}"
+        except llm.LLMError:
+            return None
+
     def ask(self, item_id, json_mode=False, extra=None, **fields):
         user = self.user_template.format(**fields)
         if extra:

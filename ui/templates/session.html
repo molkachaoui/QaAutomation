@@ -77,7 +77,7 @@ function renderMessage(m){
     <div class="bubble">${esc(m.text).replace(/\n/g, '<br>')}</div><div class="extra"></div>`;
   const extra = $('.extra', el);
   if(m.kind === 'cases') loadCases(extra, m.requirement_id);
-  if(m.kind === 'tests') extra.innerHTML = `<button class="link" onclick="showCode(this, '${m.requirement_id}')">Voir le code généré</button>`;
+  if(m.kind === 'tests') loadCode(extra, m.requirement_id);
   if(m.kind === 'verdicts') extra.innerHTML = renderVerdicts(m.verdicts || []);
   if(m.kind === 'report') loadDrafts(extra);
   if(m.kind === 'error' && m.trace) extra.innerHTML = `<details><summary class="muted">Détail technique</summary><pre class="code">${esc(m.trace)}</pre></details>`;
@@ -164,6 +164,33 @@ async function publish(btn, req){
 async function showCode(btn, req){
   const d = await api(`/api/test/${req}`);
   btn.outerHTML = d.code ? `<pre class="code">${esc(d.code)}</pre>` : '<span class="muted">Fichier absent.</span>';
+}
+
+async function loadCode(box, req){
+  const d = await api(`/api/code/${req}`);
+  const p = d.proposed;
+  if(!p){
+    box.innerHTML = `<span class="muted">Code déjà traité.</span> <button class="link" onclick="showCode(this, '${req}')">Voir le code en service</button>`;
+    return;
+  }
+  box.innerHTML = `<div class="codecard">
+    <div class="muted" style="font-size:.85rem">${esc(p.file)} · jamais exécuté avant ton accord ·
+      ${p.issues && p.issues.length ? 'contrôles statiques : ' + esc(p.issues.join(' / ')) : '✓ contrôles statiques OK'}</div>
+    <textarea class="codebox" spellcheck="false">${esc(p.code)}</textarea>
+    <div class="row" style="margin-top:8px;flex-wrap:wrap">
+      <button class="primary" data-act="approve">Approuver le code</button>
+      <input type="text" placeholder="Motif du rejet" style="max-width:260px">
+      <button data-act="reject">Rejeter</button>
+      <span class="codemsg muted" style="font-size:.85rem"></span>
+    </div></div>`;
+  box.querySelectorAll('button[data-act]').forEach(b => b.onclick = async () => {
+    const body = {action: b.dataset.act, code: box.querySelector('textarea').value,
+                  reason: box.querySelector('input').value};
+    const r = await fetch(`/api/code/${req}`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+    const j = await r.json();
+    if(j.ok){ box.innerHTML = `<div class="okline">${esc(j.message)}</div>`; }
+    else { box.querySelector('.codemsg').textContent = j.error; }
+  });
 }
 
 const VERDICT = {bug_application: ["bug de l'application", 'ko'], test_incorrect: ['test incorrect', 'warn'], indetermine: ['indéterminé', 'na']};

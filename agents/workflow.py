@@ -2,6 +2,8 @@
 
     cases/proposed/REQ-XX.json   propositions de l'Analyste, chaque cas avec un statut de revue
     cases/REQ-XX.json            cas VALIDÉS uniquement (ce qui part vers Qase et le Générateur)
+    tests_proposed/test_req_xx.py  code de test écrit par le Générateur, EN ATTENTE de validation
+    tests/generated/test_req_xx.py code de test APPROUVÉ par un humain : seul code exécuté
 
 Statuts d'un cas proposé : pending -> accepted | modified | rejected.
 """
@@ -12,6 +14,7 @@ from pipeline.common import CASES_DIR, REQ_DIR, TESTS_DIR
 from . import memory
 
 PROPOSED_DIR = CASES_DIR / "proposed"
+PROPOSED_TESTS_DIR = TESTS_DIR.parent.parent / "tests_proposed"
 REVIEW_STATES = ("pending", "accepted", "modified", "rejected")
 EDITABLE = ("title", "type", "priority", "preconditions", "expected_result", "steps")
 
@@ -169,7 +172,9 @@ def requirement_status(req_id):
     counts = review_counts(prop)
     val = validated(req_id)
     has_validated = bool(val["cases"])
-    if prop and not prop.get("finalized_at"):
+    if proposed_test_file(req_id).exists() and not (prop and not prop.get("finalized_at")):
+        stage = "code à valider"
+    elif prop and not prop.get("finalized_at"):
         stage = "à valider" if counts["pending"] else "prête à publier"
     elif has_validated and tests_up_to_date(req_id):
         stage = "tests générés"
@@ -180,4 +185,85 @@ def requirement_status(req_id):
     else:
         stage = "à analyser"
     return {"stage": stage, "proposal": bool(prop), "counts": counts,
-            "validated": len(validated(req_id)["cases"]), "has_tests": test_file(req_id).exists()}
+            "validated": len(validated(req_id)["cases"]), "has_tests": test_file(req_id).exists(),
+            "code_pending": proposed_test_file(req_id).exists()}
+
+
+# ------------------------------------------------ validation humaine du code de test généré
+def proposed_test_file(req_id):
+    return PROPOSED_TESTS_DIR / test_file(req_id).name
+
+
+def proposed_test(req_id):
+    """Code proposé par le Générateur et non encore approuvé, avec ses contrôles statiques."""
+    path = proposed_test_file(req_id)
+    if not path.exists():
+        return None
+    meta = _read(path.with_suffix(".json"), {}) or {}
+    return {"requirement_id": req_id, "file": test_file(req_id).name, "code": path.read_text(encoding="utf-8"),
+            "current": test_file(req_id).read_text(encoding="utf-8") if test_file(req_id).exists() else None,
+            **meta}
+
+
+def save_proposed_test(req_id, code, **meta):
+    path = proposed_test_file(req_id)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(code, encoding="utf-8")
+    _write(path.with_suffix(".json"), {"proposed_at": memory.now(), **meta})
+    return path
+
+
+def pending_tests():
+    return [proposed_test(r) for r in requirement_ids() if proposed_test_file(r).exists()]
+
+
+def _drop_proposed_test(req_id):
+    path = proposed_test_file(req_id)
+    path.unlink(missing_ok=True)
+    path.with_suffix(".json").unlink(missing_ok=True)
+
+
+def approve_test(req_id, code=None, reviewer="humain"):
+    """Le code (éventuellement corrigé par le relecteur) devient exécutable dans tests/generated.
+
+    La collecte pytest, qui importe le module, n'a lieu qu'APRÈS cette approbation humaine.
+    """
+    from .test_writer import collect_issues, static_issues
+    prop = proposed_test(req_id)
+    if not prop:
+        raise ValueError(f"{req_id} : aucun code de test en attente")
+    final = (code if code is not None else prop["code"]).replace("\r\n", "\n")
+    ids = [c["id"] for c in validated(req_id)["cases"]]
+    issues = static_issues(final, ids)
+    if any(i.startswith(("Erreur de syntaxe", "Import non autorisé", "Appel interdit")) for i in issues):
+        raise ValueError("Code refusé par les contrôles statiques : " + " / ".join(issues))
+    module = req_id.lower().replace("-", "_")
+    issues += collect_issues(final, module)
+    if any(i.startswith("La collecte pytest") for i in issues):
+        raise ValueError(issues[-1])
+    decision = "accepted" if final.strip() == prop["code"].strip() else "modified"
+    test_file(req_id).write_text(final.rstrip() + "\n", encoding="utf-8")
+    memory.record_decision("test_code", test_file(req_id).name, decision, reviewer=reviewer,
+                           requirement_id=req_id, remaining_issues=issues)
+    _drop_proposed_test(req_id)
+    return decision, issues
+
+
+def reject_test(req_id, reason, reviewer="humain"):
+    prop = proposed_test(req_id)
+    if not prop:
+        raise ValueError(f"{req_id} : aucun code de test en attente")
+    memory.record_decision("test_code", test_file(req_id).name, "rejected", reviewer=reviewer,
+                           requirement_id=req_id, reason=reason)
+    if reason:
+        memory.record_ai_error("test_code_rejete", f"Code de test rejeté par le relecteur : {reason}",
+                               reason[:300], requirement_id=req_id, model=prop.get("model"))
+    _drop_proposed_test(req_id)
+
+
+def test_review_stats():
+    last = {}
+    for d in memory.decisions("test_code"):
+        if d.get("reviewer") != "auto":
+            last[d["item"]] = d["decision"]
+    return {s: sum(1 for v in last.values() if v == s) for s in ("accepted", "modified", "rejected")}

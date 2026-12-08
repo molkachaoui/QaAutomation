@@ -4,7 +4,11 @@ Outils utilisés dans la boucle (déterministes) :
   1. compilation Python ;
   2. contrôles statiques : un test par cas validé, marqueurs @pytest.mark.case, pas d'URL en dur,
      pas de comparaison du texte exact des messages d'erreur ;
-  3. collecte pytest (le fichier est importable et les fixtures existent).
+  3. contrôle de sécurité : imports limités à une liste blanche, appels dangereux interdits
+     (eval, exec, open, __import__…).
+Aucune ligne du code généré n'est exécutée avant la validation humaine : le fichier est écrit
+dans tests_proposed/ et n'est collecté par pytest (qui importe le module) qu'une fois approuvé
+dans l'interface ou avec `python -m agents approve-tests`.
 Le code n'est PAS corrigé en fonction du résultat des tests contre l'application : un test
 qui échoue peut révéler un vrai bug, c'est le rôle du Vérificateur de trancher.
 """
@@ -22,6 +26,8 @@ from . import memory, rag, workflow
 from .base import Agent
 
 FIXTURES = {"api", "make_book", "make_member", "unique_isbn", "unique_email"}
+FORBIDDEN_CALLS = {"eval", "exec", "compile", "open", "__import__", "globals", "locals", "vars",
+                   "getattr", "setattr", "delattr", "breakpoint", "input", "exit", "quit"}
 ERROR_TEXT = re.compile(r"""\[["']error["']\]\s*==\s*["']|==\s*\{\s*["']error["']\s*:\s*["']""")
 
 
@@ -45,6 +51,10 @@ def static_issues(code, case_ids):
         issues.append("Comparaison du texte exact d'un message d'erreur : vérifier seulement "
                       "la présence du champ 'error'")
     for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in FORBIDDEN_CALLS:
+            issues.append(f"Appel interdit : {node.func.id}()")
+        if isinstance(node, ast.Attribute) and node.attr.startswith("__") and node.attr != "__name__":
+            issues.append(f"Accès interdit à un attribut spécial : {node.attr}")
         if isinstance(node, (ast.Import, ast.ImportFrom)):
             mod = (node.module if isinstance(node, ast.ImportFrom) else node.names[0].name) or ""
             if mod.split(".")[0] not in ("pytest", "datetime", "re", "json"):
@@ -103,9 +113,7 @@ class TestWriter(Agent):
         feedback, history = None, []
         for iteration in range(1, self.max_iterations + 1):
             code = strip_code_fences(self.ask(req_id, extra=feedback, **fields))
-            issues = static_issues(code, ids)
-            if not any(i.startswith("Erreur de syntaxe") for i in issues):
-                issues += collect_issues(code, module)
+            issues = static_issues(code, ids)  # aucune exécution avant la validation humaine
             history.append({"iteration": iteration, "issues": issues})
             if not issues:
                 break
@@ -115,8 +123,8 @@ class TestWriter(Agent):
         header = (f'"""Tests générés par l\'Agent Générateur pour {req_id}.\n\n'
                   f'cases_validated_at: {data.get("validated_at", "référence")}\n"""\n')
         body = re.sub(r'^\s*"""(.|\n)*?"""\s*\n', "", code, count=1) if code.lstrip().startswith('"""') else code
-        path = workflow.test_file(req_id)
-        path.write_text(header + body.rstrip() + "\n", encoding="utf-8")
+        path = workflow.save_proposed_test(req_id, header + body.rstrip() + "\n", model=self.last_model(),
+                                           issues=history[-1]["issues"], iterations=len(history))
         stats_path = ROOT / "reports" / "generator_stats.json"
         stats = json.loads(stats_path.read_text(encoding="utf-8")) if stats_path.exists() else {}
         stats[req_id] = {"iterations": len(history), "clean": not history[-1]["issues"],

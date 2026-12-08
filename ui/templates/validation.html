@@ -15,6 +15,29 @@ Vous acceptez, modifiez ou rejetez chacun ; seuls les cas validés partent vers 
   <div class="card tile"><div class="label">Rejetés</div><div class="value">{{ stats.rejected }}</div><div class="hint">motif enregistré en mémoire</div></div>
 </div>
 
+<h2 id="code">Code de test généré à valider</h2>
+<p class="sub">Le code écrit par l'Agent Générateur n'est <b>jamais exécuté</b> avant votre accord : seuls des contrôles
+statiques (syntaxe, imports autorisés, appels interdits, un test par cas validé) ont été faits. Une fois approuvé,
+il passe dans <code>tests/generated/</code> et sera lancé à la prochaine campagne.
+Approuvés : {{ code_stats.accepted }} · corrigés puis approuvés : {{ code_stats.modified }} · rejetés : {{ code_stats.rejected }}.</p>
+{% for c in code %}
+<div class="card case-review pending" style="margin-bottom:14px">
+  <div class="row" style="justify-content:space-between;flex-wrap:wrap">
+    <div><b>{{ c.requirement_id }}</b> · <code>{{ c.file }}</code> <span class="muted">proposé le {{ (c.proposed_at or '')[:16].replace('T', ' ') }}{{ ' par ' ~ c.model if c.model }}{{ ', ' ~ c.iterations ~ ' itération(s)' if c.iterations }}</span></div>
+    {% if c.current %}<span class="pill info">remplace un fichier existant</span>{% else %}<span class="pill na">nouveau fichier</span>{% endif %}
+  </div>
+  {% if c.issues %}<p class="muted" style="font-size:.86rem">Contrôles statiques : {{ c.issues|join(' / ') }}</p>{% else %}<p class="muted" style="font-size:.86rem">✓ Contrôles statiques OK</p>{% endif %}
+  <form method="post" action="/validation/code/{{ c.requirement_id }}">
+    <textarea name="code" class="codebox" spellcheck="false">{{ c.code }}</textarea>
+    <div class="row" style="margin-top:8px;flex-wrap:wrap">
+      <button class="primary" name="action" value="approve">Approuver (avec mes corrections éventuelles)</button>
+      <input type="text" name="reason" placeholder="Motif du rejet" style="max-width:320px">
+      <button name="action" value="reject">Rejeter</button>
+    </div>
+  </form>
+</div>
+{% else %}<div class="empty">Aucun code de test en attente.</div>{% endfor %}
+
 <h2>Exigences</h2>
 <div class="card" style="padding:0;overflow:auto">
 <table>
@@ -22,7 +45,7 @@ Vous acceptez, modifiez ou rejetez chacun ; seuls les cas validés partent vers 
 {% for r in rows %}
 <tr>
   <td><b>{{ r.id }}</b> {{ r.title }}</td>
-  <td><span class="pill {{ {'à valider':'warn','prête à publier':'info','tests générés':'ok','tests à régénérer':'warn','cas validés':'info'}.get(r.stage, 'na') }}">{{ r.stage }}</span></td>
+  <td><span class="pill {{ {'à valider':'warn','prête à publier':'info','tests générés':'ok','tests à régénérer':'warn','cas validés':'info','code à valider':'warn'}.get(r.stage, 'na') }}">{{ r.stage }}</span></td>
   <td class="muted" style="font-size:.86rem">{% if r.proposal %}{{ r.counts.pending }} en attente · {{ r.counts.accepted }} acceptés · {{ r.counts.modified }} modifiés · {{ r.counts.rejected }} rejetés{% else %}aucune{% endif %}</td>
   <td class="num">{{ r.validated }}</td>
   <td><a href="/validation/{{ r.id }}">{{ 'Relire' if r.stage == 'à valider' else 'Ouvrir' }} →</a></td>

@@ -36,3 +36,13 @@ d'accueil devient un tableau de bord à gadgets (ui/dashboard.py, ui/templates/b
 cartes d'analyses passent sur /analyses. Graphiques en SVG côté serveur, sans bibliothèque : couleurs
 de statut fixes (vert OK, rouge NOK, gris non exécuté) toujours accompagnées d'un libellé, info-bulles
 au survol. pipeline/report.py ajoute chaque exécution à memory/run_history.jsonl pour la courbe de tendance.
+
+## 10. Validation humaine du code de test généré (2026-12-08)
+
+Le cahier des charges interdit d'exécuter directement du code écrit par l'IA. Le Générateur écrit
+désormais dans tests_proposed/ ; sa boucle d'auto-correction n'utilise plus que des contrôles statiques
+(AST) renforcés : appels interdits (eval, exec, open, __import__…) et attributs spéciaux en plus de la
+liste blanche d'imports. Le relecteur approuve, corrige ou rejette le code (chat, page « Cas à valider »
+ou `python -m agents approve-tests`) ; la collecte pytest, qui importe le module, n'a lieu qu'après
+cette approbation. Décisions et motifs de rejet sont gardés en mémoire (decisions, ai_errors).
+
