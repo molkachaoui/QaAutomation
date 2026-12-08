@@ -181,8 +181,24 @@ def build():
     (REPORTS_DIR / "report.html").write_text(render_html(metrics, requirements, tests),
                                              encoding="utf-8")
     (REPORTS_DIR / "summary.md").write_text(render_markdown(metrics), encoding="utf-8")
+    record_run(metrics)
     print(render_markdown(metrics))
     return metrics
+
+
+HISTORY = ROOT / "memory" / "run_history.jsonl"
+
+
+def record_run(metrics):
+    """Ajoute l'exécution à l'historique (courbe de tendance du tableau de bord)."""
+    row = {k: metrics.get(k) for k in ("generated_at", "commit", "target", "tests_total", "tests_passed",
+                                       "tests_failed", "tests_error", "pass_rate", "code_coverage",
+                                       "requirement_coverage", "mutation_score")}
+    row["demo_bug"] = os.environ.get("QA_DEMO_BUG") or None
+    row["bugs"] = (metrics.get("verifier") or {}).get("bug_application", 0)
+    HISTORY.parent.mkdir(exist_ok=True)
+    with HISTORY.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(row, ensure_ascii=False) + "\n")
 
 
 def _fmt(value, suffix=" %"):

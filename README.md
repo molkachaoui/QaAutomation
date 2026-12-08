@@ -143,7 +143,14 @@ L'interface reprend la logique d'un assistant conversationnel :
 
 - **Barre latérale** : Analyses, Nouvelle analyse, scénarios et traçabilité, cas à valider ; les
   **espaces** (un par projet / système sous test, filtrables) ; les analyses récentes ; les outils.
-- **Accueil « Analyses »** : une carte par analyse (exigences ciblées, date, nombre de cas, statut :
+- **Tableau de bord QA** (page d'accueil), organisé en gadgets comme un tableau de bord Jira / Xray,
+  filtrable par projet et par exigence : indicateurs clés (exigences couvertes, cas validés, taux de
+  réussite, couverture du code, score de mutation, bugs détectés), statut d'exécution des tests
+  (anneau), tendance des exécutions (historique `memory/run_history.jsonl`, alimenté à chaque
+  `pipeline.report`), couverture des exigences par les tests (OK / NOK / non exécuté), anomalies
+  classées par le Vérificateur avec les tests en échec, validation humaine, cas par priorité et par
+  type, activité des agents IA, mémoire, et tableau d'avancement des exigences.
+- **Analyses** : une carte par analyse (exigences ciblées, date, nombre de cas, statut :
   nouvelle, cas à valider, bugs détectés, rapport publié), filtres par statut, vue grille ou liste,
   puis les scénarios de test validés du projet.
 - **Discussion** : on écrit librement (« Analyse REQ-11 », « Lance les tests avec le bug »,

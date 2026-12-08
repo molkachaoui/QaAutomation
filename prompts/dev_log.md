@@ -28,3 +28,11 @@ Prompts donnés à l'assistant IA (Claude) pendant la construction du projet.
   qui a motivé l'Agent Vérificateur et la mémoire des erreurs de l'IA.
 - La validation humaine des cas sert aussi de mesure : le taux de cas acceptés sans
   modification indique la confiance qu'on peut accorder à l'Analyste, exigence par exigence.
+
+## 9. Tableau de bord façon Jira (2026-12-08)
+
+Demande : un accueil qui ressemble aux tableaux de bord créés par les testeurs dans Jira. La page
+d'accueil devient un tableau de bord à gadgets (ui/dashboard.py, ui/templates/board.html) ; les
+cartes d'analyses passent sur /analyses. Graphiques en SVG côté serveur, sans bibliothèque : couleurs
+de statut fixes (vert OK, rouge NOK, gris non exécuté) toujours accompagnées d'un libellé, info-bulles
+au survol. pipeline/report.py ajoute chaque exécution à memory/run_history.jsonl pour la courbe de tendance.

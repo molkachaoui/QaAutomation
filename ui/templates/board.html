@@ -1,0 +1,171 @@
+{% extends "base.html" %}
+{% block title %}Tableau de bord{% endblock %}
+{% block main_class %}boardmode{% endblock %}
+{% set k = d.kpi %}
+{% set m = d.metrics %}
+{% block content %}
+<div class="board-head">
+  <div>
+    <div class="crumb">{{ proj.name }} · Tableaux de bord</div>
+    <h1>Tableau de bord QA</h1>
+    <p class="sub">Vue d'ensemble de la campagne de test : exécution, couverture des exigences, anomalies et activité des agents IA.
+      {% if d.generated_at %}Dernière exécution : <b>{{ d.generated_at[:16].replace('T', ' à ') }}</b>.{% else %}Aucune exécution pour l'instant.{% endif %}</p>
+  </div>
+  <div class="board-actions">
+    <a class="btn ghost" href="/rapport">Rapport détaillé</a>
+    <form method="post" action="/discussions"><input type="hidden" name="projet" value="{{ pid }}"><button class="btn-new">+&nbsp; Nouvelle analyse</button></form>
+  </div>
+</div>
+
+<form class="filters" method="get" action="/">
+  <label>Projet <select name="projet" onchange="this.form.submit()">{% for p in projects %}<option value="{{ p.id }}" {{ 'selected' if p.id == pid }}>{{ p.name }}</option>{% endfor %}</select></label>
+  <label>Exigence <select name="exigence" onchange="this.form.submit()"><option value="">Toutes les exigences</option>
+    {% for r in reqs %}<option value="{{ r }}" {{ 'selected' if r == req }}>{{ r }}</option>{% endfor %}</select></label>
+  {% if req %}<a class="clear" href="/?projet={{ pid }}">Effacer le filtre</a>{% endif %}
+</form>
+
+<div class="kpis">
+  <div class="kpi"><span>Exigences couvertes</span><b>{{ k.covered }}<small>/{{ k.requirements }}</small></b><em>ont au moins un cas validé</em></div>
+  <div class="kpi"><span>Cas de test validés</span><b>{{ k.cases }}</b><em>{{ k.tests }} tests automatisés</em></div>
+  <div class="kpi"><span>Taux de réussite</span><b>{{ k.pass_rate if k.pass_rate is not none else '—' }}<small>{{ ' %' if k.pass_rate is not none }}</small></b><em>{{ k.passed }} réussis sur {{ k.tests }}</em></div>
+  <div class="kpi"><span>Couverture du code</span><b>{{ m.code_coverage if m.code_coverage is not none else '—' }}<small>{{ ' %' if m.code_coverage is not none }}</small></b><em>branches {{ m.branch_coverage if m.branch_coverage is not none else '—' }} %</em></div>
+  <div class="kpi"><span>Score de mutation</span><b>{{ m.mutation_score if m.mutation_score is not none else '—' }}<small>{{ ' %' if m.mutation_score is not none }}</small></b><em>mutants tués par les tests</em></div>
+  <div class="kpi {{ 'alert' if k.bugs }}"><span>Bugs détectés</span><b>{{ k.bugs }}</b><em>classés par le Vérificateur</em></div>
+</div>
+
+<div class="gadgets">
+
+  <section class="gadget">
+    <header><h2>Statut d'exécution des tests</h2><a href="/verdicts">Détails</a></header>
+    {% if k.tests %}
+    <div class="donut-wrap">
+      <svg viewBox="-70 -70 140 140" width="170" height="170" role="img" aria-label="Répartition des résultats de tests">
+        {% for s in donut %}<path class="seg {{ s.cls }}" d="{{ s.d }}" data-tip="{{ s.label }} : {{ s.value }} ({{ s.pct }} %)"></path>{% endfor %}
+        <text class="donut-n" y="2" text-anchor="middle">{{ k.pass_rate }} %</text>
+        <text class="donut-l" y="20" text-anchor="middle">réussite</text>
+      </svg>
+      <ul class="legend">
+        {% for label, n, cls in d.execution %}<li><i class="sw {{ cls }}"></i>{{ label }}<b>{{ n }}</b></li>{% endfor %}
+        <li class="total">Total<b>{{ k.tests }}</b></li>
+      </ul>
+    </div>
+    {% else %}<p class="empty">Lance une exécution pour voir les résultats.</p>{% endif %}
+  </section>
+
+  <section class="gadget">
+    <header><h2>Tendance des exécutions</h2><span class="hint">taux de réussite, {{ d.history|length }} dernière{{ 's' if d.history|length > 1 }}</span></header>
+    {% if chart.pts %}
+    <svg class="linechart" viewBox="0 0 {{ chart.w }} {{ chart.h }}" role="img" aria-label="Taux de réussite par exécution">
+      {% for g in chart.grid %}<line class="grid" x1="{{ chart.left }}" x2="{{ chart.right }}" y1="{{ g.y }}" y2="{{ g.y }}"></line>
+      <text class="axis" x="{{ chart.left - 6 }}" y="{{ g.y + 4 }}" text-anchor="end">{{ g.v }} %</text>{% endfor %}
+      {% if chart.pts|length > 1 %}<path class="ln" d="{{ chart.path }}"></path>{% endif %}
+      {% for p in chart.pts %}
+      <circle class="pt {{ 'bug' if p.bug or p.failed }}" cx="{{ p.x }}" cy="{{ p.y }}" r="5"
+        data-tip="{{ p.date }} · {{ p.rate }} % · {{ p.failed }} échec{{ 's' if p.failed > 1 }} / {{ p.total }}{{ ' · bug de démo ' ~ p.demo if p.demo }}"></circle>
+      {% if loop.last or chart.pts|length <= 6 or loop.index0 % 2 == 0 %}<text class="axis" x="{{ p.x }}" y="{{ chart.h - 6 }}" text-anchor="middle">{{ p.short }}</text>{% endif %}
+      {% endfor %}
+    </svg>
+    <ul class="legend inline"><li><i class="sw line"></i>Taux de réussite</li><li><i class="sw dot-ok"></i>Exécution sans échec</li><li><i class="sw dot-ko"></i>Exécution avec échecs</li></ul>
+    {% else %}<p class="empty">Pas encore d'historique.</p>{% endif %}
+  </section>
+
+  <section class="gadget wide">
+    <header><h2>Couverture des exigences par les tests</h2>
+      <ul class="legend inline"><li><i class="sw pass"></i>Cas OK</li><li><i class="sw fail"></i>Cas en échec</li><li><i class="sw skip"></i>Non exécuté</li></ul></header>
+    <div class="cov">
+      {% for r in d.coverage %}
+      <a class="cov-row" href="/exigences/{{ r.id }}">
+        <span class="cov-id">{{ r.id }}</span>
+        <span class="cov-title">{{ r.title }}</span>
+        <span class="cov-bar">{% if r.cases %}
+          {% if r.ok %}<i class="pass" style="flex:{{ r.ok }}" data-tip="{{ r.id }} : {{ r.ok }} cas OK"></i>{% endif %}
+          {% if r.ko %}<i class="fail" style="flex:{{ r.ko }}" data-tip="{{ r.id }} : {{ r.ko }} cas en échec"></i>{% endif %}
+          {% if r.none %}<i class="skip" style="flex:{{ r.none }}" data-tip="{{ r.id }} : {{ r.none }} cas non exécuté{{ 's' if r.none > 1 }}"></i>{% endif %}
+          {% else %}<i class="empty-bar" data-tip="Aucun cas validé">non couverte</i>{% endif %}</span>
+        <span class="cov-n">{{ r.ok }}/{{ r.cases }}</span>
+        <span class="st {{ r.state }}">{{ {'ok': '✓ OK', 'ko': '✕ NOK', 'na': '– Non exécutée'}[r.state] }}</span>
+      </a>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="gadget">
+    <header><h2>Anomalies classées par le Vérificateur</h2><a href="/verdicts">Arbitrer</a></header>
+    <div class="trio">
+      <div class="{{ 'hot' if d.verdicts.bug_application }}"><b>{{ d.verdicts.bug_application or 0 }}</b><span>✕ Bug de l'application</span></div>
+      <div><b>{{ d.verdicts.test_incorrect or 0 }}</b><span>⚠ Test IA incorrect</span></div>
+      <div><b>{{ d.verdicts.indetermine or 0 }}</b><span>? Indéterminé</span></div>
+    </div>
+    {% if d.failed %}
+    <div class="tscroll"><table class="mini"><thead><tr><th>Test en échec</th><th>Cas</th><th>Verdict</th></tr></thead><tbody>
+      {% for f in d.failed[:6] %}<tr><td><code>{{ f.nodeid }}</code><div class="muted small">{{ f.message }}</div></td><td>{{ f.cases|join(', ') }}</td>
+        <td>{% if f.verdict == 'bug_application' %}<span class="pill ko">Bug appli</span>{% elif f.verdict == 'test_incorrect' %}<span class="pill warn">Test incorrect</span>{% else %}<span class="pill na">À classer</span>{% endif %}</td></tr>{% endfor %}
+    </tbody></table></div>
+    {% else %}<p class="okline">✓ Aucun test en échec sur la dernière exécution.</p>{% endif %}
+  </section>
+
+  <section class="gadget">
+    <header><h2>Validation humaine</h2><a href="/validation">Cas à valider</a></header>
+    <dl class="facts">
+      <dt>Cas proposés par l'IA en attente</dt><dd><b class="{{ 'warnv' if k.pending }}">{{ k.pending }}</b></dd>
+      <dt>Cas relus par un humain</dt><dd><b>{{ d.review.reviewed }}</b></dd>
+      <dt>Acceptés sans modification</dt><dd><b>{{ d.review.accepted }}</b>{% if d.review.acceptance_rate is not none %} <span class="muted">({{ d.review.acceptance_rate }} %)</span>{% endif %}</dd>
+      <dt>Modifiés / rejetés</dt><dd><b>{{ d.review.modified }}</b> / <b>{{ d.review.rejected }}</b></dd>
+      <dt>Rapports dev et QA</dt><dd>{% if d.drafts %}<span class="pill {{ 'ok' if d.drafts.get('status') == 'approved' else 'warn' }}">{{ 'publiés' if d.drafts.get('status') == 'approved' else 'brouillons à valider' }}</span>{% else %}<span class="pill na">aucun</span>{% endif %}</dd>
+    </dl>
+  </section>
+
+  <section class="gadget">
+    <header><h2>Cas de test par priorité</h2></header>
+    {% set pmax = (d.priority|map(attribute=1)|max) or 1 %}
+    <div class="hbars">{% for lbl, n in d.priority %}
+      <div class="hb"><span>{{ lbl }}</span><span class="track"><i style="width:{{ (100 * n / pmax)|round(1) }}%" data-tip="Priorité {{ lbl|lower }} : {{ n }} cas"></i></span><b>{{ n }}</b></div>{% endfor %}</div>
+  </section>
+
+  <section class="gadget">
+    <header><h2>Cas de test par type</h2></header>
+    {% set tmax = (d.types|map(attribute=1)|max) if d.types else 1 %}
+    <div class="hbars">{% for lbl, n in d.types %}
+      <div class="hb"><span>{{ lbl }}</span><span class="track"><i style="width:{{ (100 * n / tmax)|round(1) }}%" data-tip="{{ lbl }} : {{ n }} cas"></i></span><b>{{ n }}</b></div>{% endfor %}</div>
+  </section>
+
+  <section class="gadget">
+    <header><h2>Activité des agents IA</h2><a href="/journal">Journal des prompts</a></header>
+    {% set lmax = (d.llm.by_step|map(attribute=1)|max) if d.llm.by_step else 1 %}
+    <p class="muted small">{{ d.llm.calls }} appels · {{ '{:,}'.format(d.llm.tokens).replace(',', ' ') }} tokens · {{ d.llm.models|join(', ') or 'aucun modèle' }}</p>
+    <div class="hbars">{% for step, n in d.llm.by_step %}
+      <div class="hb"><span>{{ step }}</span><span class="track"><i style="width:{{ (100 * n / lmax)|round(1) }}%" data-tip="{{ step }} : {{ n }} appels"></i></span><b>{{ n }}</b></div>{% else %}<p class="empty">Aucun appel LLM journalisé.</p>{% endfor %}</div>
+  </section>
+
+  <section class="gadget">
+    <header><h2>Mémoire des agents</h2></header>
+    <dl class="facts">
+      <dt>Cas validés mémorisés (RAG)</dt><dd><b>{{ d.memory.cases }}</b></dd>
+      <dt>Erreurs de l'IA retenues</dt><dd><b>{{ d.memory.errors }}</b></dd>
+      <dt>Mutants tués / total</dt><dd>{% if m.mutation %}<b>{{ m.mutation.killed }}</b> / {{ m.mutation.total }}{% else %}—{% endif %}</dd>
+      <dt>Fichiers de tests compilables</dt><dd><b>{{ m.compilable_files or '—' }}</b></dd>
+    </dl>
+  </section>
+
+  <section class="gadget wide">
+    <header><h2>Exigences et état d'avancement</h2><span class="hint">{{ d.coverage|length }} exigence{{ 's' if d.coverage|length > 1 }}</span></header>
+    <div class="tscroll"><table class="mini"><thead><tr><th>Clé</th><th>Exigence</th><th>Étape</th><th class="r">Cas</th><th class="r">Tests</th><th class="r">OK</th><th class="r">NOK</th><th>Statut</th></tr></thead><tbody>
+      {% for r in d.coverage %}<tr>
+        <td><a href="/exigences/{{ r.id }}">{{ r.id }}</a></td><td>{{ r.title }}</td><td><span class="pill info">{{ r.stage }}</span></td>
+        <td class="r">{{ r.cases }}</td><td class="r">{{ r.tests }}</td><td class="r">{{ r.ok }}</td><td class="r">{{ r.ko }}</td>
+        <td><span class="st {{ r.state }}">{{ {'ok': '✓ OK', 'ko': '✕ NOK', 'na': '– Non exécutée'}[r.state] }}</span></td></tr>{% endfor %}
+    </tbody></table></div>
+  </section>
+</div>
+<div id="tip" class="tip" hidden></div>
+{% endblock %}
+{% block scripts %}<script>
+const tip = document.getElementById('tip');
+document.addEventListener('mousemove', e => {
+  const t = e.target.closest('[data-tip]');
+  if (!t) { tip.hidden = true; return; }
+  tip.textContent = t.dataset.tip; tip.hidden = false;
+  tip.style.left = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8) + 'px';
+  tip.style.top = (e.clientY + 14) + 'px';
+});
+</script>{% endblock %}

@@ -20,7 +20,7 @@ from pipeline.common import CASES_DIR, LOG_DIR, PROMPT_LOG, REPORTS_DIR, REQ_DIR
 
 from agents import memory, reporter, workflow
 
-from . import sessions
+from . import dashboard as board, sessions
 from .runner import RUNNER, STEPS
 
 REQ_ID = re.compile(r"^REQ-\d{2}$")
@@ -227,9 +227,24 @@ def create_ui():
     def _globals():
         return {"nav": request.endpoint, "icon": icon, "side": sidebar()}
 
-    # ------------------------------------------------ accueil : projets et discussions
+    # ------------------------------------------------ accueil : tableau de bord QA
     @ui.get("/")
     def home():
+        projects = sessions.projects()
+        pid = request.args.get("projet") or projects[0]["id"]
+        if not sessions.project(pid):
+            abort(404)
+        req = request.args.get("exigence") or None
+        if req:
+            _check_req(req)
+        d = board.data(req)
+        return render_template("board.html", projects=projects, pid=pid, proj=sessions.project(pid),
+                               reqs=workflow.requirement_ids(), req=req, d=d,
+                               donut=board.donut(d["execution"]), chart=board.line(d["history"]))
+
+    # ------------------------------------------------ analyses : projets et discussions
+    @ui.get("/analyses")
+    def analyses():
         projects = sessions.projects()
         pid = request.args.get("projet") or projects[0]["id"]
         if not sessions.project(pid):
