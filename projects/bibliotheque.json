@@ -1,0 +1,7 @@
+{
+  "id": "bibliotheque",
+  "name": "API Bibliothèque",
+  "description": "API REST Flask + SQLite : livres, membres, emprunts, retours et pénalités (13 exigences).",
+  "contract": "docs/api.md",
+  "requirements": "requirements/"
+}

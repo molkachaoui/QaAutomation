@@ -19,6 +19,7 @@ from pipeline.common import CASES_DIR, LOG_DIR, PROMPT_LOG, REPORTS_DIR, REQ_DIR
 
 from agents import memory, reporter, workflow
 
+from . import sessions
 from .runner import RUNNER, STEPS
 
 REQ_ID = re.compile(r"^REQ-\d{2}$")
@@ -175,6 +176,11 @@ def flow_summary():
     }
 
 
+def _check_req(req_id):
+    if not REQ_ID.match(req_id) or not (REQ_DIR / f"{req_id}.md").exists():
+        abort(404)
+
+
 def create_ui():
     load_dotenv()
     ui = Flask(__name__)
@@ -184,7 +190,170 @@ def create_ui():
     def _globals():
         return {"nav": request.endpoint}
 
+    # ------------------------------------------------ accueil : projets et discussions
     @ui.get("/")
+    def home():
+        projects = sessions.projects()
+        pid = request.args.get("projet") or projects[0]["id"]
+        if not sessions.project(pid):
+            abort(404)
+        return render_template("home.html", projects=projects, pid=pid, proj=sessions.project(pid),
+                               ov=sessions.project_overview(pid), cfg=llm_config(),
+                               metrics=_load(REPORTS_DIR / "metrics.json"))
+
+    @ui.post("/discussions")
+    def new_session():
+        pid = request.form.get("projet", "bibliotheque")
+        reqs = [r for r in request.form.getlist("req") if REQ_ID.match(r)]
+        s = sessions.create(pid, reqs)
+        return redirect(url_for("session_page", sid=s["id"]))
+
+    @ui.get("/discussions/<sid>")
+    def session_page(sid):
+        s = sessions.get(sid)
+        if not s:
+            abort(404)
+        reqs = [{"id": r, "title": workflow.requirement_title(r)} for r in workflow.requirement_ids()]
+        return render_template("session.html", s=s, proj=sessions.project(s["project"]), reqs=reqs,
+                               cfg=llm_config(), roles=sessions.ROLES)
+
+    @ui.get("/api/discussions/<sid>")
+    def api_session(sid):
+        s = sessions.get(sid)
+        if not s:
+            abort(404)
+        since = int(request.args.get("since", 0))
+        return jsonify({**{k: v for k, v in s.items() if k != "messages"},
+                        "messages": s["messages"][since:], "total": len(s["messages"])})
+
+    @ui.post("/api/discussions/<sid>/exigences")
+    def api_session_reqs(sid):
+        if not sessions.get(sid):
+            abort(404)
+        ids = [r for r in (request.get_json(silent=True) or {}).get("ids", []) if REQ_ID.match(str(r))]
+        s = sessions.get(sid)
+        title = s["title"]
+        if title.startswith(("Nouvelle analyse", "Analyse REQ-")):
+            title = f"Analyse {', '.join(ids)}" if ids else "Nouvelle analyse"
+        sessions.update(sid, requirements=ids, title=title)
+        if ids:
+            sessions.say(sid, "user", f"Exigences ciblées : {', '.join(ids)}")
+        return jsonify({"requirements": ids})
+
+    @ui.post("/api/discussions/<sid>/nouvelle-exigence")
+    def api_new_requirement(sid):
+        if not sessions.get(sid):
+            abort(404)
+        body = (request.get_json(silent=True) or {})
+        if not body.get("text", "").strip():
+            return jsonify({"error": "Texte de l'exigence vide"}), 400
+        return jsonify({"id": sessions.add_requirement(sid, body.get("title", ""), body["text"])})
+
+    @ui.post("/api/discussions/<sid>/action")
+    def api_session_action(sid):
+        s = sessions.get(sid)
+        if not s:
+            abort(404)
+        body = request.get_json(silent=True) or {}
+        action = body.get("action")
+        labels = {"analyse": "Analyser les exigences", "generate": "Générer les tests",
+                  "execute": "Exécuter les tests et vérifier", "report": "Rédiger les rapports"}
+        kwargs = {}
+        if action in ("analyse", "generate", "execute"):
+            if not s["requirements"]:
+                return jsonify({"error": "Choisissez d'abord au moins une exigence."}), 400
+            kwargs["req_ids"] = s["requirements"]
+        if action == "execute":
+            kwargs["demo_bug"] = bool(body.get("demo_bug"))
+        if action == "report":
+            kwargs["feedback"] = body.get("feedback", "")
+        sessions.say(sid, "user", labels.get(action, action)
+                     + (" (avec le bug de démonstration)" if kwargs.get("demo_bug") else "")
+                     + (f" — consigne : {kwargs['feedback']}" if kwargs.get("feedback") else ""))
+        try:
+            sessions.start(sid, action, **kwargs)
+        except (ValueError, RuntimeError) as exc:
+            sessions.say(sid, "system", str(exc), kind="error")
+            return jsonify({"error": str(exc)}), 409
+        return jsonify({"started": action}), 202
+
+    # cartes interactives du chat (même logique que les pages de validation)
+    @ui.get("/api/proposition/<req_id>")
+    def api_proposal(req_id):
+        _check_req(req_id)
+        prop = workflow.proposal(req_id)
+        return jsonify({"proposal": prop, "counts": workflow.review_counts(prop),
+                        "status": workflow.requirement_status(req_id),
+                        "title": workflow.requirement_title(req_id)})
+
+    @ui.post("/api/proposition/<req_id>/<case_id>")
+    def api_review(req_id, case_id):
+        _check_req(req_id)
+        body = request.get_json(silent=True) or {}
+        edits = body.get("edits")
+        if edits and isinstance(edits.get("steps"), str):
+            edits["steps"] = parse_steps(edits["steps"])
+        try:
+            case = workflow.review_case(req_id, case_id, body.get("action", ""), edits=edits,
+                                        reason=body.get("reason", "").strip())
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 400
+        return jsonify({"case": case})
+
+    @ui.post("/api/proposition/<req_id>/publier")
+    def api_publish(req_id):
+        _check_req(req_id)
+        try:
+            kept = workflow.finalize(req_id)
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 400
+        sid = (request.get_json(silent=True) or {}).get("session")
+        if sid and sessions.get(sid):
+            sessions.say(sid, "system", f"{req_id} : {len(kept)} cas validés publiés (cases/{req_id}.json) "
+                                        "et ajoutés à la mémoire. Étape suivante : générer les tests.")
+        return jsonify({"published": len(kept)})
+
+    @ui.get("/api/test/<req_id>")
+    def api_test_code(req_id):
+        _check_req(req_id)
+        path = workflow.test_file(req_id)
+        return jsonify({"name": path.name, "code": path.read_text(encoding="utf-8") if path.exists() else None})
+
+    @ui.get("/api/brouillons")
+    def api_drafts():
+        meta, texts = reporter.drafts()
+        return jsonify({"meta": meta, "names": reporter.REPORTS, "texts": texts,
+                        "previews": {k: md_to_html(v, keep_title=True) for k, v in texts.items()}})
+
+    @ui.post("/api/brouillons/<name>/approuver")
+    def api_approve(name):
+        if name not in reporter.REPORTS:
+            abort(404)
+        body = request.get_json(silent=True) or {}
+        try:
+            out = reporter.approve(name, body.get("text", ""))
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 400
+        sid = body.get("session")
+        if sid and sessions.get(sid):
+            sessions.say(sid, "system", f"{reporter.REPORTS[name]} approuvé et publié : {out.name}",
+                         published=out.name)
+        return jsonify({"file": out.name})
+
+    @ui.get("/api/panneau/<sid>")
+    def api_panel(sid):
+        s = sessions.get(sid)
+        if not s:
+            abort(404)
+        reqs = [{"id": r, "title": workflow.requirement_title(r),
+                 "html": md_to_html(workflow.requirement_text(r)),
+                 "status": workflow.requirement_status(r)} for r in s["requirements"]]
+        calls = [r for r in prompt_records() if r.get("timestamp", "") >= s["created_at"][:19]]
+        return jsonify({"requirements": reqs, "calls": calls[:50],
+                        "metrics": _load(REPORTS_DIR / "metrics.json", {}),
+                        "verdicts": _load(REPORTS_DIR / "verdicts.json")})
+
+    @ui.get("/pilotage")
     def dashboard():
         metrics = _load(REPORTS_DIR / "metrics.json")
         reqs = sorted(p.stem for p in REQ_DIR.glob("REQ-*.md"))
@@ -252,9 +421,6 @@ def create_ui():
         return send_file(path)
 
     # ----------------------------------------------- validation humaine n°1 : cas
-    def _check_req(req_id):
-        if not REQ_ID.match(req_id) or not (REQ_DIR / f"{req_id}.md").exists():
-            abort(404)
 
     @ui.get("/validation")
     def validation():

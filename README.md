@@ -138,9 +138,22 @@ Mémoire (`memory/`, versionnée, fichiers JSON Lines lisibles) :
 python -m ui          # puis ouvrir http://127.0.0.1:8000
 ```
 
+L'écran principal est organisé comme une conversation avec les agents :
+
+- **Accueil (Projets)** : filtre par projet, scénarios de test validés par exigence (avec recherche),
+  discussions passées, rapports publiés, et le bouton **Nouvelle analyse**.
+- **Discussion** : à gauche, le chat. On choisit les exigences (ou on colle une nouvelle exigence),
+  puis on lance *Analyser*, *Générer les tests*, *Exécuter + vérifier* (option « bug de démo ») et
+  *Rédiger les rapports*. Chaque agent répond dans le fil ; les cas proposés s'acceptent, se modifient
+  ou se rejettent directement dans le chat (validation n°1), et les brouillons de rapport s'y
+  approuvent (validation n°2). À droite, des onglets : exigences, journal des prompts de la
+  discussion, métriques, verdicts. Les discussions sont conservées dans `memory/sessions/`.
+
+Les pages ci-dessous restent disponibles depuis le menu :
+
 | Page | Contenu |
 |---|---|
-| Tableau de bord | métriques, **flux des agents** (où en est chaque étape), lancement des étapes ou du pipeline complet (avec ou sans bug injecté), journal d'exécution en direct |
+| Pilotage | métriques, **flux des agents** (où en est chaque étape), lancement des étapes ou du pipeline complet (avec ou sans bug injecté), journal d'exécution en direct |
 | Validation des cas | **validation humaine n°1** : pour chaque exigence, les cas proposés avec les exemples RAG utilisés ; accepter, modifier (titre, type, priorité, étapes, résultat attendu) ou rejeter avec un motif, puis publier |
 | Verdicts | classement de chaque échec par le Vérificateur, justification, reproduction ; **arbitrage humain** des indéterminés (avec leçon pour le Générateur) |
 | Rapports | **validation humaine n°2** : aperçu et texte modifiable des deux rapports, approbation, demande d'une nouvelle version avec consigne ; liste des rapports publiés |
@@ -217,7 +230,8 @@ pipeline/
   generate_cases.py  v1 : génération linéaire des cas (conservée pour comparaison)
   report.py          rapport HTML, metrics.json, résumé Markdown
   push_results.py    9. résultats -> run de test Qase
-ui/                  interface web : tableau de bord, validations humaines, verdicts, rapports
+ui/                  interface web : projets, discussions avec les agents (sessions.py), validations, verdicts, rapports
+projects/            un fichier par projet (système sous test)
 tests/conftest.py    fixtures (API locale ou BASE_URL), export de reports/results.json
 tests/generated/     tests générés (un fichier par exigence, marqueur @pytest.mark.case)
 .github/workflows/qa.yml   pipeline CI

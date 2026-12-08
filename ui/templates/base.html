@@ -7,16 +7,17 @@
 <header><div class="bar">
   <a class="brand" href="/"><span class="dot"></span>Pipeline QA piloté par IA</a>
   <nav>
-    <a href="/" class="{{ 'on' if nav == 'dashboard' }}">Tableau de bord</a>
-    <a href="/validation" class="{{ 'on' if nav in ('validation', 'validation_req') }}">Validation des cas</a>
+    <a href="/" class="{{ 'on' if nav in ('home', 'session_page') }}">Projets</a>
+    <a href="/pilotage" class="{{ 'on' if nav == 'dashboard' }}">Pilotage</a>
+    <a href="/validation" class="{{ 'on' if nav in ('validation', 'validation_req') }}">Validation</a>
     <a href="/verdicts" class="{{ 'on' if nav == 'verdicts' }}">Verdicts</a>
     <a href="/rapports" class="{{ 'on' if nav in ('reports', 'published_report') }}">Rapports</a>
-    <a href="/exigences" class="{{ 'on' if nav in ('requirements', 'requirement') }}">Exigences & tests</a>
-    <a href="/journal" class="{{ 'on' if nav in ('journal', 'journal_entry') }}">Journal des prompts</a>
+    <a href="/exigences" class="{{ 'on' if nav in ('requirements', 'requirement') }}">Traçabilité</a>
+    <a href="/journal" class="{{ 'on' if nav in ('journal', 'journal_entry') }}">Journal</a>
     <a href="/rapport" class="{{ 'on' if nav == 'report_page' }}">Métriques</a>
   </nav>
 </div></header>
-<main>
+<main class="{% block main_class %}{% endblock %}">
 {% if msg %}<div class="flash ok">{{ msg }}</div>{% endif %}
 {% if err %}<div class="flash ko">{{ err }}</div>{% endif %}
 {% block content %}{% endblock %}</main>

@@ -1,0 +1,266 @@
+{% extends "base.html" %}{% block title %}{{ s.title }}{% endblock %}
+{% block main_class %}wide{% endblock %}
+{% block content %}
+<div class="chat-layout">
+<section class="chat">
+  <div class="chat-head">
+    <div><a href="/?projet={{ s.project }}" class="muted">← {{ proj.name if proj else s.project }}</a>
+      <h1 style="margin:2px 0 0;font-size:1.2rem">{{ s.title }}</h1></div>
+    <span class="pill {{ 'ok' if cfg.key else 'na' }}" title="fournisseur LLM">{{ cfg.provider }} · {{ cfg.model if cfg.key else 'sans clé' }}</span>
+  </div>
+  <div id="thread" class="thread"></div>
+  <div id="busy" class="busy" hidden><span class="spin"></span><span id="busy-label"></span></div>
+
+  <div class="composer">
+    <div class="req-picker">
+      <span class="muted" style="font-size:.82rem">Exigences :</span>
+      {% for r in reqs %}<button type="button" class="chip {{ 'on' if r.id in s.requirements }}" data-req="{{ r.id }}" title="{{ r.title }}">{{ r.id }}</button>{% endfor %}
+    </div>
+    <div class="actions-row">
+      <button class="primary act" data-action="analyse">1. Analyser</button>
+      <button class="act" data-action="generate" {{ 'disabled title="clé LLM absente"' if not cfg.key }}>2. Générer les tests</button>
+      <button class="act" data-action="execute">3. Exécuter + vérifier</button>
+      <label class="muted demo-bug"><input type="checkbox" id="demo-bug"> bug de démo</label>
+      <button class="act" data-action="report">4. Rédiger les rapports</button>
+    </div>
+    <div class="row" style="align-items:flex-end">
+      <textarea id="newreq" rows="2" placeholder="Collez ici une nouvelle exigence (titre sur la première ligne, critères d'acceptation ensuite)…"></textarea>
+      <button id="addreq">Ajouter l'exigence</button>
+    </div>
+  </div>
+</section>
+
+<aside class="side">
+  <nav class="tabs">
+    <button data-tab="req" class="on">Exigences</button>
+    <button data-tab="log">Journal des prompts</button>
+    <button data-tab="met">Métriques</button>
+    <button data-tab="ver">Verdicts</button>
+  </nav>
+  <div class="tab-body" id="tab-req"></div>
+  <div class="tab-body" id="tab-log" hidden></div>
+  <div class="tab-body" id="tab-met" hidden></div>
+  <div class="tab-body" id="tab-ver" hidden></div>
+</aside>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const SID = {{ s.id|tojson }}, ROLES = {{ roles|tojson }};
+const $ = (q, el = document) => el.querySelector(q);
+const esc = (t) => String(t ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const thread = $('#thread');
+let seen = 0, busy = false, timer = null;
+
+async function api(url, body){
+  const r = await fetch(url, body === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  const data = await r.json().catch(() => ({}));
+  if(!r.ok) throw new Error(data.error || `Erreur ${r.status}`);
+  return data;
+}
+function flash(msg){ const d = document.createElement('div'); d.className = 'msg system error';
+  d.innerHTML = `<div class="who">Interface</div><div class="bubble">${esc(msg)}</div>`; thread.appendChild(d); scrollDown(true); }
+function scrollDown(force){ if(force || thread.scrollHeight - thread.scrollTop - thread.clientHeight < 120) thread.scrollTop = thread.scrollHeight; }
+
+// ---------------------------------------------------------------- messages
+function renderMessage(m){
+  const el = document.createElement('div');
+  el.className = `msg ${m.role} ${m.kind}`;
+  const time = m.at ? m.at.slice(11, 16) : '';
+  el.innerHTML = `<div class="who">${esc(ROLES[m.role] || m.role)} <span class="muted">${time}</span></div>
+    <div class="bubble">${esc(m.text).replace(/\n/g, '<br>')}</div><div class="extra"></div>`;
+  const extra = $('.extra', el);
+  if(m.kind === 'cases') loadCases(extra, m.requirement_id);
+  if(m.kind === 'tests') extra.innerHTML = `<button class="link" onclick="showCode(this, '${m.requirement_id}')">Voir le code généré</button>`;
+  if(m.kind === 'verdicts') extra.innerHTML = renderVerdicts(m.verdicts || []);
+  if(m.kind === 'report') loadDrafts(extra);
+  if(m.kind === 'error' && m.trace) extra.innerHTML = `<details><summary class="muted">Détail technique</summary><pre class="code">${esc(m.trace)}</pre></details>`;
+  if(m.published) extra.innerHTML = `<a href="/rapports/publies/${encodeURIComponent(m.published)}">Ouvrir le rapport publié</a>`;
+  thread.appendChild(el);
+}
+
+// Cartes de cas proposés : validation humaine n°1 directement dans le chat
+const STATUS = {pending: ['en attente', 'warn'], accepted: ['accepté', 'ok'], modified: ['modifié', 'info'], rejected: ['rejeté', 'ko']};
+async function loadCases(box, req){
+  const d = await api(`/api/proposition/${req}`);
+  const p = d.proposal;
+  if(!p){ box.innerHTML = '<div class="muted">Aucune proposition.</div>'; return; }
+  const c = d.counts, done = !!p.finalized_at;
+  box.innerHTML = `<div class="cases-head"><b>${req} — ${esc(d.title)}</b>
+      <span class="muted">${esc(p.model)} · ${c.pending} en attente · ${c.accepted} acceptés · ${c.modified} modifiés · ${c.rejected} rejetés</span></div>
+    ${p.cases.map(k => caseCard(req, k, done)).join('')}
+    ${done ? `<div class="muted" style="font-size:.85rem">Publiée le ${p.finalized_at.slice(0, 16).replace('T', ' ')}.</div>`
+           : `<div class="publish-row"><button class="primary" ${c.pending || !(c.accepted + c.modified) ? 'disabled' : ''}
+               onclick="publish(this, '${req}')">Publier ${c.accepted + c.modified} cas validés</button>
+               ${c.pending ? `<span class="muted">${c.pending} cas sans décision</span>` : ''}
+               <button class="link" onclick="acceptAll(this, '${req}')" ${c.pending ? '' : 'hidden'}>Tout accepter</button></div>`}`;
+}
+function caseCard(req, k, done){
+  const st = (k.review || {}).status || 'pending', [lab, tone] = STATUS[st];
+  const steps = (k.steps || []).map(s => `<li>${esc(s.action)}<br><span class="muted">→ ${esc(s.expected)}</span></li>`).join('');
+  const act = done ? '' : (st === 'pending'
+    ? `<button class="primary sm" onclick="review(this,'${req}','${k.id}','accept')">Accepter</button>
+       <button class="sm" onclick="editForm(this,'${req}','${k.id}')">Modifier</button>
+       <button class="sm" onclick="rejectForm(this,'${req}','${k.id}')">Rejeter</button>`
+    : `<button class="sm" onclick="review(this,'${req}','${k.id}','reset')">Annuler la décision</button>`);
+  return `<div class="ccard ${st}" data-case="${esc(JSON.stringify(k))}">
+    <div class="row" style="justify-content:space-between"><span><code>${k.id}</code> <span class="pill info">${esc(k.type)}</span> <span class="pill na">${esc(k.priority)}</span></span>
+      <span class="pill ${tone}">${lab}</span></div>
+    <div class="ctitle">${esc(k.title)}</div>
+    <ol class="st">${steps}</ol>
+    <div class="muted" style="font-size:.86rem">Attendu : ${esc(k.expected_result)}</div>
+    ${st === 'rejected' ? `<div class="muted" style="font-size:.84rem">Motif : ${esc(k.review.reason)}</div>` : ''}
+    <div class="row card-actions">${act}</div><div class="form-slot"></div></div>`;
+}
+const cardOf = (btn) => btn.closest('.ccard'), casesBox = (btn) => btn.closest('.extra');
+async function review(btn, req, id, action, extra = {}){
+  try { await api(`/api/proposition/${req}/${id}`, {action, ...extra}); await loadCases(casesBox(btn), req); }
+  catch(e){ flash(e.message); }
+}
+function editForm(btn, req, id){
+  const k = JSON.parse(cardOf(btn).dataset.case);
+  const slot = $('.form-slot', cardOf(btn));
+  slot.innerHTML = `<div class="form">
+    <label>Titre<input type="text" name="title" value="${esc(k.title)}"></label>
+    <div class="row"><label>Type<select name="type">${['positive','negative','boundary'].map(t => `<option ${t === k.type ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+      <label>Priorité<select name="priority">${['high','medium','low'].map(t => `<option ${t === k.priority ? 'selected' : ''}>${t}</option>`).join('')}</select></label></div>
+    <label>Préconditions<input type="text" name="preconditions" value="${esc(k.preconditions)}"></label>
+    <label>Étapes (une par ligne : action => attendu)<textarea name="steps" rows="${(k.steps || []).length + 1}">${esc((k.steps || []).map(s => `${s.action} => ${s.expected}`).join('\n'))}</textarea></label>
+    <label>Résultat attendu<input type="text" name="expected_result" value="${esc(k.expected_result)}"></label>
+    <button class="primary sm">Enregistrer la modification</button></div>`;
+  $('button', slot).onclick = () => {
+    const edits = {}; slot.querySelectorAll('[name]').forEach(i => edits[i.name] = i.value);
+    review(btn, req, id, 'edit', {edits});
+  };
+}
+function rejectForm(btn, req, id){
+  const slot = $('.form-slot', cardOf(btn));
+  slot.innerHTML = `<div class="form"><label>Motif du rejet (mémorisé, renvoyé à l'Analyste)
+    <input type="text" placeholder="ex. comportement non spécifié par l'exigence"></label><button class="sm">Rejeter ce cas</button></div>`;
+  $('button', slot).onclick = () => {
+    const reason = $('input', slot).value.trim();
+    if(!reason){ $('input', slot).focus(); return; }
+    review(btn, req, id, 'reject', {reason});
+  };
+}
+async function acceptAll(btn, req){
+  const box = casesBox(btn);
+  for(const card of box.querySelectorAll('.ccard.pending')){
+    const k = JSON.parse(card.dataset.case);
+    try { await api(`/api/proposition/${req}/${k.id}`, {action: 'accept'}); } catch(e){ flash(e.message); break; }
+  }
+  loadCases(box, req);
+}
+async function publish(btn, req){
+  try { await api(`/api/proposition/${req}/publier`, {session: SID}); await loadCases(casesBox(btn), req); poll(); refreshPanel(); }
+  catch(e){ flash(e.message); }
+}
+async function showCode(btn, req){
+  const d = await api(`/api/test/${req}`);
+  btn.outerHTML = d.code ? `<pre class="code">${esc(d.code)}</pre>` : '<span class="muted">Fichier absent.</span>';
+}
+
+const VERDICT = {bug_application: ["bug de l'application", 'ko'], test_incorrect: ['test incorrect', 'warn'], indetermine: ['indéterminé', 'na']};
+function renderVerdicts(vs){
+  if(!vs.length) return '<div class="muted">Aucun échec : tous les tests passent.</div>';
+  return vs.map(v => `<div class="vcard ${v.verdict}"><div class="row" style="justify-content:space-between">
+      <code>${esc(v.nodeid.split('::').pop())}</code><span class="pill ${VERDICT[v.verdict][1]}">${VERDICT[v.verdict][0]}</span></div>
+      <div style="font-size:.9rem;margin-top:4px">${esc(v.justification)}</div>
+      ${v.reproduction ? `<div class="muted" style="font-size:.85rem;white-space:pre-line">Reproduction : ${esc(v.reproduction)}</div>` : ''}
+      <div class="muted" style="font-size:.8rem">${esc(v.source)} · confiance ${esc(v.confidence)}</div></div>`).join('')
+    + `<a href="/verdicts" style="font-size:.88rem">Arbitrer un verdict →</a>`;
+}
+
+// Brouillons : validation humaine n°2 dans le chat
+async function loadDrafts(box){
+  const d = await api('/api/brouillons');
+  if(!d.meta){ box.innerHTML = '<div class="muted">Aucun brouillon.</div>'; return; }
+  box.innerHTML = Object.entries(d.names).map(([key, label]) => {
+    const st = d.meta.reports[key] || {};
+    return `<div class="rcard" data-key="${key}"><div class="row" style="justify-content:space-between"><b>${esc(label)}</b>
+        <span class="pill ${st.status === 'approuvé' ? 'ok' : 'warn'}">${esc(st.status || 'brouillon')}</span></div>
+      <div class="preview">${d.previews[key] || ''}</div>
+      <textarea class="mono" rows="14" hidden>${esc(d.texts[key] || '')}</textarea>
+      <div class="row card-actions">
+        <button class="sm" onclick="toggleEdit(this)">Modifier le texte</button>
+        ${st.status === 'approuvé' ? `<a href="/rapports/publies/${encodeURIComponent(st.file)}">${esc(st.file)}</a>`
+          : `<button class="primary sm" onclick="approve(this, '${key}')">Approuver et publier</button>`}
+      </div></div>`; }).join('')
+    + `<div class="row" style="margin-top:6px"><input type="text" id="fb" placeholder="Consigne pour une nouvelle version (ex. plus court, insister sur les erreurs de l'IA)">
+       <button class="sm" onclick="redo()">Demander une nouvelle version</button></div>`;
+}
+function toggleEdit(btn){ const c = btn.closest('.rcard'), t = $('textarea', c); t.hidden = !t.hidden; $('.preview', c).hidden = !t.hidden;
+  btn.textContent = t.hidden ? 'Modifier le texte' : "Revenir à l'aperçu"; }
+async function approve(btn, key){
+  const c = btn.closest('.rcard');
+  try { await api(`/api/brouillons/${key}/approuver`, {text: $('textarea', c).value, session: SID}); await loadDrafts(btn.closest('.extra')); poll(); }
+  catch(e){ flash(e.message); }
+}
+function redo(){ const fb = $('#fb').value.trim(); if(!fb){ $('#fb').focus(); return; } act('report', {feedback: fb}); }
+
+// ---------------------------------------------------------------- actions et suivi
+async function act(action, extra = {}){
+  try { await api(`/api/discussions/${SID}/action`, {action, demo_bug: $('#demo-bug').checked, ...extra}); poll(); }
+  catch(e){ flash(e.message); }
+}
+document.querySelectorAll('button.act').forEach(b => b.onclick = () => act(b.dataset.action));
+document.querySelectorAll('.chip').forEach(c => c.onclick = async () => {
+  c.classList.toggle('on');
+  const ids = [...document.querySelectorAll('.chip.on')].map(x => x.dataset.req);
+  await api(`/api/discussions/${SID}/exigences`, {ids}); poll(); refreshPanel();
+});
+$('#addreq').onclick = async () => {
+  const text = $('#newreq').value.trim(); if(!text){ $('#newreq').focus(); return; }
+  try { const d = await api(`/api/discussions/${SID}/nouvelle-exigence`, {text}); location.reload(); }
+  catch(e){ flash(e.message); }
+};
+
+async function poll(){
+  clearTimeout(timer);
+  try {
+    const d = await api(`/api/discussions/${SID}?since=${seen}`);
+    d.messages.forEach(renderMessage);
+    if(d.messages.length){ scrollDown(true); refreshPanel(); }
+    seen = d.total;
+    busy = !!d.busy;
+    $('#busy').hidden = !busy; $('#busy-label').textContent = busy ? `${d.busy} travaille…` : '';
+    document.querySelectorAll('button.act').forEach(b => { if(!b.title) b.disabled = busy; });
+  } catch(e){}
+  timer = setTimeout(poll, busy ? 1200 : 4000);
+}
+
+// ---------------------------------------------------------------- panneau de droite
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('.tab-body').forEach(t => t.hidden = t.id !== `tab-${b.dataset.tab}`);
+});
+const pct = (v) => v === null || v === undefined ? 'n/d' : `${v} %`;
+async function refreshPanel(){
+  const d = await api(`/api/panneau/${SID}`);
+  $('#tab-req').innerHTML = d.requirements.length ? d.requirements.map(r => `<div class="card req">
+      <div class="row" style="justify-content:space-between"><b>${r.id} — ${esc(r.title)}</b><span class="pill info">${esc(r.status.stage)}</span></div>
+      ${r.html}<div class="muted" style="font-size:.85rem">${r.status.validated} cas validés · <a href="/exigences/${r.id}">traçabilité</a></div></div>`).join('')
+    : '<div class="empty">Sélectionnez des exigences sous le chat.</div>';
+  $('#tab-log').innerHTML = d.calls.length ? `<table><tr><th>Heure</th><th>Agent</th><th>Objet</th><th>Tokens</th><th></th></tr>${d.calls.map(c => `<tr>
+      <td class="num">${esc(c.timestamp.slice(11, 19))}</td><td>${esc(c.step)}</td><td>${esc(c.item)}</td>
+      <td class="num">${c.input_tokens ?? '?'} / ${c.output_tokens ?? '?'}</td>
+      <td>${c.detail_file ? `<a href="/journal/${esc(c.detail_file.split('/').pop())}" target="_blank">détail</a>` : ''}</td></tr>`).join('')}</table>
+      <p class="muted" style="font-size:.82rem">Modèle : ${esc(d.calls[0].provider)} / ${esc(d.calls[0].model)}</p>`
+    : '<div class="empty">Aucun appel LLM depuis l\'ouverture de cette discussion. <a href="/journal">Journal complet</a></div>';
+  const m = d.metrics || {};
+  const rows = [['Taux de réussite', pct(m.pass_rate), `${m.tests_passed ?? '?'} / ${m.tests_total ?? '?'} tests`],
+    ['Tests exécutables', pct(m.executable_rate), m.compilable_files || ''],
+    ['Couverture lignes / branches', `${pct(m.code_coverage)} / ${pct(m.branch_coverage)}`, ''],
+    ['Score de mutation', pct(m.mutation_score), ''],
+    ['Exigences validées', pct(m.requirement_coverage), `${m.requirements ?? '?'} exigences`],
+    ['Cas IA acceptés sans modification', pct(m.acceptance_rate), m.review ? `${m.review.reviewed} cas relus` : '']];
+  $('#tab-met').innerHTML = m.generated_at ? `<table>${rows.map(r => `<tr><td>${r[0]}</td><td class="num"><b>${r[1]}</b></td><td class="muted">${esc(r[2])}</td></tr>`).join('')}</table>
+      <p class="muted" style="font-size:.82rem">Rapport du ${esc(m.generated_at.replace('T', ' '))} · <a href="/rapport">rapport HTML complet</a></p>`
+    : '<div class="empty">Pas encore de métriques : lancez « Rédiger les rapports » ou le pipeline complet.</div>';
+  const v = d.verdicts;
+  $('#tab-ver').innerHTML = v ? `<p class="muted" style="font-size:.86rem">${v.failed_tests} échec(s) sur ${v.total_tests} tests · ${v.generated_at.slice(0, 16).replace('T', ' ')}</p>${renderVerdicts(v.verdicts)}`
+    : '<div class="empty">Pas encore de verdicts.</div>';
+}
+poll(); refreshPanel();
+</script>
+{% endblock %}

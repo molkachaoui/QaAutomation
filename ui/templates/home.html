@@ -1,0 +1,67 @@
+{% extends "base.html" %}{% block title %}Projets{% endblock %}
+{% block content %}
+<div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:12px">
+  <div>
+    <h1>Projets de test</h1>
+    <p class="sub" style="margin:0">Scénarios validés, discussions avec les agents et rapports publiés, par projet.</p>
+  </div>
+  <form method="post" action="/discussions"><input type="hidden" name="projet" value="{{ pid }}">
+    <button class="primary big-btn">+ Nouvelle analyse</button></form>
+</div>
+
+<div class="row project-filter">
+  <label for="projet" class="muted">Projet</label>
+  <select id="projet" onchange="location.href='/?projet='+this.value">
+    {% for p in projects %}<option value="{{ p.id }}" {{ 'selected' if p.id == pid }}>{{ p.name }}</option>{% endfor %}
+  </select>
+  <span class="muted" style="font-size:.88rem">{{ proj.description }}</span>
+</div>
+
+<div class="grid tiles" style="margin-top:14px">
+  <div class="card tile"><div class="label">Exigences</div><div class="value">{{ ov.requirements|length }}</div><div class="hint">{{ ov.requirements|selectattr('stage', 'equalto', 'à valider')|list|length }} avec des cas à valider</div></div>
+  <div class="card tile"><div class="label">Scénarios validés</div><div class="value">{{ ov.requirements|sum(attribute='validated') }}</div><div class="hint">cas relus, envoyés à Qase</div></div>
+  <div class="card tile"><div class="label">Discussions</div><div class="value">{{ ov.sessions|length }}</div><div class="hint">analyses lancées</div></div>
+  <div class="card tile"><div class="label">Taux de réussite</div><div class="value">{{ 'n/d' if not metrics else metrics.pass_rate ~ ' %' }}</div><div class="hint">{{ 'dernière exécution' if metrics else 'aucune exécution' }}</div></div>
+  <div class="card tile"><div class="label">Cas IA acceptés sans modif.</div><div class="value">{{ 'n/d' if ov.review.acceptance_rate is none else ov.review.acceptance_rate ~ ' %' }}</div><div class="hint">{{ ov.review.reviewed }} cas relus</div></div>
+</div>
+
+<div class="grid two" style="margin-top:8px">
+<section>
+  <h2>Discussions</h2>
+  {% for s in ov.sessions %}
+  <a class="card list-item" href="/discussions/{{ s.id }}">
+    <div class="row" style="justify-content:space-between"><b>{{ s.title }}</b>
+      {% if s.busy %}<span class="pill warn">{{ s.busy }} en cours</span>{% endif %}</div>
+    <div class="muted" style="font-size:.85rem">{{ s.created_at[:16].replace('T', ' ') }} · {{ s.messages|length }} messages
+      {% if s.requirements %} · {{ s.requirements|join(', ') }}{% endif %}</div>
+  </a>
+  {% else %}<div class="empty">Aucune discussion. Cliquez sur « Nouvelle analyse ».</div>{% endfor %}
+
+  <h2>Rapports publiés</h2>
+  {% if ov.published %}<div class="card"><ul class="plain">{% for f in ov.published[:12] %}<li><a href="/rapports/publies/{{ f }}">{{ f }}</a></li>{% endfor %}</ul></div>
+  {% else %}<div class="empty">Aucun rapport approuvé pour l'instant.</div>{% endif %}
+</section>
+<section>
+  <h2>Scénarios de test</h2>
+  <input type="text" id="filter" placeholder="Filtrer (exigence, titre, type…)" oninput="filterCases(this.value)" style="margin-bottom:8px">
+  {% for r in ov.requirements %}
+  <details class="case scen" data-text="{{ (r.id ~ ' ' ~ r.title ~ ' ' ~ (r.cases|map(attribute='title')|join(' ')))|lower }}">
+    <summary><b>{{ r.id }}</b> {{ r.title }}
+      <span style="flex:1"></span><span class="pill {{ {'à valider':'warn','prête à publier':'info','tests générés':'ok','tests à régénérer':'warn','cas validés':'info'}.get(r.stage, 'na') }}">{{ r.stage }}</span>
+      <span class="pill na">{{ r.validated }} cas</span></summary>
+    <table style="margin-top:8px">{% for c in r.cases %}
+      <tr><td><code>{{ c.id }}</code></td><td>{{ c.title }}</td><td><span class="pill info">{{ c.type }}</span></td></tr>
+    {% endfor %}</table>
+    <p style="margin:8px 0 0;font-size:.88rem"><a href="/exigences/{{ r.id }}">Traçabilité et tests →</a>
+      {% if r.stage == 'à valider' %} · <a href="/validation/{{ r.id }}">{{ r.counts.pending }} cas proposés à valider →</a>{% endif %}</p>
+  </details>
+  {% endfor %}
+</section>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+function filterCases(q){ q = q.toLowerCase().trim();
+  document.querySelectorAll('details.scen').forEach(d => { d.style.display = !q || d.dataset.text.includes(q) ? '' : 'none'; }); }
+</script>
+{% endblock %}
