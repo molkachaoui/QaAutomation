@@ -41,9 +41,20 @@ class LLMError(RuntimeError):
 
 
 def _post_with_retry(url, headers, payload):
-    """POST avec attente/réessai sur 429 (quota gratuit) et 5xx."""
+    """POST avec attente/réessai sur 429 (quota gratuit), 5xx et coupure réseau.
+
+    Une coupure persistante devient une LLMError : les agents passent alors à leur
+    solution de repli (règles, texte par défaut) au lieu d'interrompre le pipeline."""
     for attempt in range(MAX_RETRIES):
-        resp = requests.post(url, headers=headers, json=payload, timeout=120)
+        try:
+            resp = requests.post(url, headers=headers, json=payload, timeout=120)
+        except (requests.ConnectionError, requests.Timeout) as exc:
+            if attempt >= 3:
+                raise LLMError(f"Connexion au fournisseur LLM impossible : {exc}") from exc
+            wait = 2 ** (attempt + 2)
+            print(f"  … connexion interrompue ({type(exc).__name__}), nouvel essai dans {wait} s")
+            time.sleep(wait)
+            continue
         if resp.status_code == 429 or resp.status_code >= 500:
             wait = float(resp.headers.get("retry-after", 0) or 0) or 2 ** (attempt + 2)
             print(f"  … HTTP {resp.status_code}, nouvel essai dans {wait:.0f} s")
