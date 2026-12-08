@@ -74,7 +74,7 @@ def main(argv):
     if not llm.is_configured():
         print(f"{llm.missing_key_message()} : génération ignorée, cas versionnés conservés.")
         return 0
-    CASES_DIR.mkdir(exist_ok=True)
+    CASES_DIR.mkdir(parents=True, exist_ok=True)
     selected = set(argv)
     failed = []
     for req_id, text in requirements():

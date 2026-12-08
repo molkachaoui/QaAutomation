@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% block title %}Profil{% endblock %}
+{% block content %}
+<div class="card narrow"><h1>Mon profil</h1>
+<dl class="info"><dt>Nom</dt><dd data-testid="profile-name">{{ user.name }}</dd>
+<dt>Email</dt><dd data-testid="profile-email">{{ user.email }}</dd>
+<dt>Inscrit le</dt><dd>{{ user.created_at[:10] }}</dd></dl>
+<form method="post" novalidate data-testid="profile-form">
+  <label>Nouveau nom<input type="text" name="name" value="{{ user.name }}" data-testid="profile-name-input"></label>
+  {% if errors.name %}<p class="field-error" data-testid="error-name">{{ errors.name }}</p>{% endif %}
+  <button class="primary" data-testid="profile-submit">Enregistrer</button>
+</form></div>
+{% endblock %}

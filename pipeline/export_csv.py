@@ -23,6 +23,7 @@ import io
 import json
 import sys
 
+from . import projects
 from .common import CASES_DIR, REPORTS_DIR, REQ_DIR
 
 COLUMNS = ["folder", "test_id", "requirement_id", "title", "description", "precondition", "steps",
@@ -83,7 +84,7 @@ def rows():
                 continue
             steps = case["steps"]
             out.append({
-                "folder": f"API Bibliothèque > {req_id} {_title(req_id)}",
+                "folder": f"{projects.current()['name']} > {req_id} {_title(req_id)}",
                 "test_id": case["id"],
                 "requirement_id": req_id,
                 "title": case["title"],

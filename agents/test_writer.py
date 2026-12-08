@@ -129,6 +129,6 @@ class TestWriter(Agent):
         stats = json.loads(stats_path.read_text(encoding="utf-8")) if stats_path.exists() else {}
         stats[req_id] = {"iterations": len(history), "clean": not history[-1]["issues"],
                          "history": history, "at": memory.now()}
-        stats_path.parent.mkdir(exist_ok=True)
+        stats_path.parent.mkdir(parents=True, exist_ok=True)
         stats_path.write_text(json.dumps(stats, ensure_ascii=False, indent=2), encoding="utf-8")
         return path, history

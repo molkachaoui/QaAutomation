@@ -59,7 +59,9 @@ class Runner:
             self.lines.clear()
             self.lines.append(f"$ {' '.join(cmd[1:])}")
             self.step, self.started, self.finished, self.returncode = step, time.time(), None, None
-            env = {**os.environ, "PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8"}
+            from pipeline import projects
+            env = {**os.environ, "PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8",
+                   "QA_PROJECT": projects.current_id()}
             self.proc = subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=subprocess.PIPE,
                                          stderr=subprocess.STDOUT, text=True, encoding="utf-8",
                                          errors="replace", bufsize=1)

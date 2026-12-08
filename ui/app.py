@@ -13,9 +13,9 @@ import os
 import re
 import threading
 
-from flask import Flask, abort, jsonify, redirect, render_template, request, send_file, url_for
+from flask import Flask, abort, g, jsonify, redirect, render_template, request, send_file, url_for
 
-from pipeline import llm
+from pipeline import llm, projects
 from pipeline.common import CASES_DIR, LOG_DIR, PROMPT_LOG, REPORTS_DIR, REQ_DIR, TESTS_DIR, load_dotenv
 
 from agents import memory, reporter, workflow
@@ -199,13 +199,15 @@ def icon(name):
 def sidebar():
     """Données de la barre latérale, présentes sur toutes les pages."""
     all_sessions = sessions.sessions()
-    projects = [{**p, "n": sum(s["project"] == p["id"] for s in all_sessions)} for p in sessions.projects()]
+    plist = [{**p, "n": sum(s["project"] == p["id"] for s in all_sessions)} for p in projects.listing()]
     user = os.environ.get("QA_USER_NAME", "Testeur QA")
     cfg = llm_config()
     sid = (request.view_args or {}).get("sid")
     current = next((s for s in all_sessions if s["id"] == sid), None)
-    return {"projects": projects, "n_sessions": len(all_sessions), "recent": all_sessions[:5],
-            "pid": request.args.get("projet") or (current or {}).get("project") or projects[0]["id"],
+    pid = projects.current_id()
+    return {"projects": plist, "n_sessions": sum(s["project"] == pid for s in all_sessions),
+            "recent": [s for s in all_sessions if s["project"] == pid][:5],
+            "pid": pid, "proj": projects.current(),
             "sid": sid, "current_empty": bool(current) and len(current["messages"]) == 0,
             "pending": sum(workflow.review_counts(workflow.proposal(r))["pending"]
                            for r in workflow.requirement_ids()) + len(workflow.pending_tests()),
@@ -223,6 +225,29 @@ def create_ui():
     ui = Flask(__name__)
     ui.json.ensure_ascii = False
 
+    # ---------------------------------------------- projet courant (contexte de chaque requête)
+    @ui.before_request
+    def _project():
+        sid = (request.view_args or {}).get("sid")
+        s = sessions.get(sid) if sid else None
+        pid = (s or {}).get("project") or request.args.get("projet") or request.form.get("projet") \
+            or request.cookies.get("qa_projet")
+        if not projects.get(pid):
+            pid = projects.DEFAULT
+        g.project_token = projects.set_current(pid)
+
+    @ui.after_request
+    def _remember_project(resp):
+        if resp.mimetype == "text/html":
+            resp.set_cookie("qa_projet", projects.current_id(), samesite="Lax")
+        return resp
+
+    @ui.teardown_request
+    def _forget_project(_exc):
+        token = g.pop("project_token", None)
+        if token is not None:
+            projects.reset_current(token)
+
     @ui.context_processor
     def _globals():
         return {"nav": request.endpoint, "icon": icon, "side": sidebar()}
@@ -230,35 +255,64 @@ def create_ui():
     # ------------------------------------------------ accueil : tableau de bord QA
     @ui.get("/")
     def home():
-        projects = sessions.projects()
-        pid = request.args.get("projet") or projects[0]["id"]
-        if not sessions.project(pid):
-            abort(404)
+        pid = projects.current_id()
         req = request.args.get("exigence") or None
         if req:
             _check_req(req)
         d = board.data(req)
-        return render_template("board.html", projects=projects, pid=pid, proj=sessions.project(pid),
+        return render_template("board.html", projects=projects.listing(), pid=pid, proj=projects.current(),
+                               msg=request.args.get("msg"),
                                reqs=workflow.requirement_ids(), req=req, d=d,
                                donut=board.donut(d["execution"]), chart=board.line(d["history"]))
 
     # ------------------------------------------------ analyses : projets et discussions
     @ui.get("/analyses")
     def analyses():
-        projects = sessions.projects()
-        pid = request.args.get("projet") or projects[0]["id"]
-        if not sessions.project(pid):
-            abort(404)
-        return render_template("home.html", projects=projects, pid=pid, proj=sessions.project(pid),
+        pid = projects.current_id()
+        return render_template("home.html", projects=projects.listing(), pid=pid, proj=projects.current(),
                                ov=sessions.project_overview(pid), cfg=llm_config(),
                                metrics=_load(REPORTS_DIR / "metrics.json"))
 
     @ui.post("/discussions")
     def new_session():
-        pid = request.form.get("projet", "bibliotheque")
         reqs = [r for r in request.form.getlist("req") if REQ_ID.match(r)]
-        s = sessions.create(pid, reqs)
+        s = sessions.create(projects.current_id(), reqs)
         return redirect(url_for("session_page", sid=s["id"]))
+
+    # ------------------------------------------------ nouveau projet (consultation seule ensuite)
+    @ui.get("/projets/nouveau")
+    def new_project_form():
+        return render_template("project_new.html", suts=projects.SUTS, form={}, err=request.args.get("err"),
+                               example=(projects.ROOT / "docs" / "exemples" / "exigences_user_management.md")
+                               .read_text(encoding="utf-8"))
+
+    @ui.post("/projets")
+    def create_project():
+        f = request.form
+        text = f.get("requirements", "")
+        upload = request.files.get("file")
+        if upload and upload.filename:
+            if not upload.filename.lower().endswith((".txt", ".md")):
+                return render_template("project_new.html", suts=projects.SUTS, form=f, example="",
+                                       err="Format non pris en charge : utilisez un fichier .txt ou .md."), 400
+            text = (text + "\n\n" + upload.read().decode("utf-8", errors="replace")).strip()
+        try:
+            p = projects.create(f.get("name", ""), f.get("description", ""), f.get("sut", "none"), text,
+                                author=os.environ.get("QA_USER_NAME", "Testeur QA"))
+        except ValueError as exc:
+            return render_template("project_new.html", suts=projects.SUTS, form=f, example="", err=str(exc)), 400
+        with projects.use(p["id"]):
+            reqs = workflow.requirement_ids()
+            s = sessions.create(p["id"], reqs, title=f"Démarrage de {p['name']}")
+            sessions.say(s["id"], "system",
+                         f"Projet « {p['name']} » créé avec {len(reqs)} exigence(s) : "
+                         + ", ".join(f"{r} {workflow.requirement_title(r)}" for r in reqs) + ". "
+                         + (f"Application cible : {p['label']}. " if p.get("kind") != "none" else "")
+                         + "Étape suivante : « Analyse toutes les exigences » pour que l'Agent Analyste propose "
+                           "les cas de test, que vous validerez un par un.", requirement_ids=reqs)
+        resp = redirect(url_for("session_page", sid=s["id"]))
+        resp.set_cookie("qa_projet", p["id"], samesite="Lax")
+        return resp
 
     @ui.get("/discussions/<sid>")
     def session_page(sid):
@@ -266,8 +320,8 @@ def create_ui():
         if not s:
             abort(404)
         reqs = [{"id": r, "title": workflow.requirement_title(r)} for r in workflow.requirement_ids()]
-        return render_template("session.html", s=s, proj=sessions.project(s["project"]), reqs=reqs,
-                               cfg=llm_config(), roles=sessions.ROLES, suggestions=sessions.SUGGESTIONS)
+        return render_template("session.html", s=s, proj=projects.get(s["project"]), reqs=reqs,
+                               cfg=llm_config(), roles=sessions.ROLES, suggestions=sessions.suggestions())
 
     @ui.get("/api/discussions/<sid>")
     def api_session(sid):
@@ -339,7 +393,10 @@ def create_ui():
         if not text:
             return jsonify({"error": "Message vide"}), 400
 
+        pid = projects.current_id()
+
         def work():
+            projects.set_current(pid)  # le fil d'exécution travaille sur le projet de la discussion
             try:
                 sessions.handle_message(sid, text)
             except Exception as exc:  # le chat doit toujours recevoir une réponse
@@ -389,7 +446,8 @@ def create_ui():
     def api_test_code(req_id):
         _check_req(req_id)
         path = workflow.test_file(req_id)
-        return jsonify({"name": path.name, "code": path.read_text(encoding="utf-8") if path.exists() else None})
+        return jsonify({"name": "mapping.json" if projects.is_web() else path.name,
+                        "code": workflow.current_test_text(req_id)})
 
     @ui.get("/api/brouillons")
     def api_drafts():
@@ -505,7 +563,10 @@ def create_ui():
             running["since"] = memory.now()
             running["what"] = f"rejeu de {kwargs['replay_of']}" if kwargs.get("replay_of") else "nouvelle campagne"
 
+        pid = projects.current_id()
+
         def work():
+            projects.set_current(pid)
             try:
                 campaign.run(log=lambda _m: None, **kwargs)
             finally:
@@ -519,6 +580,8 @@ def create_ui():
 
     @ui.post("/campagnes")
     def new_campaign():
+        if projects.current().get("kind") not in ("api", "web"):
+            return redirect(url_for("campaigns", err="Ce projet n'a pas d'application cible : rien à exécuter."))
         try:
             _launch(label=request.form.get("label", "").strip(), demo_bug=bool(request.form.get("demo_bug")))
         except RuntimeError as exc:
@@ -560,6 +623,13 @@ def create_ui():
             abort(404)
         return send_file(path)
 
+    @ui.get("/campagnes/<run_id>/preuves/<name>")
+    def campaign_artifact(run_id, name):
+        run = campaign.get(run_id)
+        if not run or name not in (run.get("artifacts") or []):
+            abort(404)
+        return send_file(campaign.EXEC_DIR / run_id / "artifacts" / name)
+
     # ----------------------------------------------- gestion des tests : export CSV Testiny
     @ui.get("/gestion-des-tests")
     def test_management():
@@ -576,7 +646,7 @@ def create_ui():
         from pipeline import export_csv
         data, _ = export_csv.rows()
         body = export_csv.to_csv(data)
-        (REPORTS_DIR / "testiny_cases.csv").parent.mkdir(exist_ok=True)
+        REPORTS_DIR.mkdir(parents=True, exist_ok=True)
         (REPORTS_DIR / "testiny_cases.csv").write_text(body, encoding="utf-8", newline="")
         return Response(body, mimetype="text/csv",
                         headers={"Content-Disposition": "attachment; filename=testiny_cases.csv"})

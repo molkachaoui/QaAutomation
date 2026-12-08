@@ -7,18 +7,20 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import llm
+from . import llm, projects
 
 ROOT = Path(__file__).resolve().parent.parent
-REQ_DIR = ROOT / "requirements"
-CASES_DIR = ROOT / "cases"
-TESTS_DIR = ROOT / "tests" / "generated"
+# Chemins du PROJET COURANT (pipeline/projects.py) : résolus à chaque usage.
+# Pour le projet « bibliotheque » : requirements/, cases/, tests/generated/, reports/, docs/api.md.
+REQ_DIR = projects.lazy("requirements")
+CASES_DIR = projects.lazy("cases")
+TESTS_DIR = projects.lazy("tests")
 PROMPTS_DIR = ROOT / "prompts"
 TEMPLATES_DIR = PROMPTS_DIR / "templates"
 LOG_DIR = PROMPTS_DIR / "log"
 PROMPT_LOG = PROMPTS_DIR / "prompt_log.jsonl"
-REPORTS_DIR = ROOT / "reports"
-API_CONTRACT = ROOT / "docs" / "api.md"
+REPORTS_DIR = projects.lazy("reports")
+API_CONTRACT = projects.lazy("contract")
 
 def load_dotenv():
     """Charge un fichier .env minimal (clé=valeur) s'il existe."""

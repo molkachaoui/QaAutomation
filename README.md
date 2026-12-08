@@ -274,6 +274,41 @@ actifs maximum, échéance à 14 jours, 0,50 € par jour de retard plafonné à
 emprunt bloqué au-delà de 10 € de pénalités, suppression interdite d'un livre emprunté.
 Le détail est dans `docs/api.md` et `requirements/`.
 
+### Second système sous test : application web User Management
+
+`usermgmt/` est une petite application web (Flask, SQLite) : connexion, inscription, tableau de
+bord, profil. `python -m usermgmt` la lance sur http://127.0.0.1:5001 (compte de test
+`user@test.com` / `Test123!`). Sa description pour les agents est dans `docs/usermgmt.md`.
+Ses 12 scripts automatisés Playwright (`automation/usermgmt/`, identifiants stables TC001 à TC012)
+démarrent eux-mêmes l'application avec une base réinitialisée avant chaque test ; en cas d'échec,
+ils enregistrent une capture d'écran et une trace Playwright.
+
+Installation de Playwright (une fois) :
+
+```
+pip install -r requirements.txt
+python -m playwright install chromium
+python -m pytest automation -q          # PW_HEADED=1 pour voir le navigateur, PW_SLOWMO=300 pour ralentir
+```
+
+Bug de démonstration : `QA_DEMO_BUG=short_password` supprime le contrôle « 8 caractères minimum »
+à l'inscription (le script TC008 échoue).
+
+## Projets : plusieurs systèmes sous test
+
+Chaque projet a ses exigences, ses cas, sa mémoire, ses campagnes et son tableau de bord
+(`pipeline/projects.py`). Le projet historique « API Bibliothèque » garde ses dossiers à la racine ;
+un nouveau projet vit dans `projects/<id>/`. Dans l'interface, **+ Nouveau projet** (barre latérale) :
+nom, description, application cible, exigences collées ou importées (.txt, .md ; un titre « ## » par
+exigence). Exemple prêt à l'emploi : `docs/exemples/exigences_user_management.md`. Un projet n'est
+ni modifié ni supprimé depuis l'interface (les testeurs consultent).
+
+Pour une application web, les scripts sont écrits par l'équipe : l'Agent Générateur ne produit pas
+de code, il **propose l'association** « cas validé => scripts » (LLM, ou similarité de texte sans clé),
+que le testeur corrige et approuve comme du code (`projects/<id>/mapping.json`). Les campagnes
+exécutent alors les scripts Playwright et relient chaque résultat aux cas validés par cette association.
+En ligne de commande, `QA_PROJECT=<id>` choisit le projet (ex. `QA_PROJECT=portail-utilisateurs python -m pipeline.campaign run`).
+
 ## Métriques
 
 | Métrique | Définition | Source |

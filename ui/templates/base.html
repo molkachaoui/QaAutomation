@@ -11,16 +11,17 @@
   <nav class="side-nav">
     <a href="/" class="{{ 'on' if nav == 'home' }}">{{ icon('chart') }}<span>Tableau de bord</span></a>
     <a href="/analyses" class="{{ 'on' if nav == 'analyses' }}">{{ icon('grid') }}<span>Analyses</span><em>{{ side.n_sessions }}</em></a>
-    <form method="post" action="/discussions"><button class="{{ 'on' if nav == 'session_page' and side.current_empty }}">{{ icon('chat') }}<span>Nouvelle analyse</span></button></form>
+    <form method="post" action="/discussions"><input type="hidden" name="projet" value="{{ side.pid }}"><button class="{{ 'on' if nav == 'session_page' and side.current_empty }}">{{ icon('chat') }}<span>Nouvelle analyse</span></button></form>
     <a href="/exigences" class="{{ 'on' if nav in ('requirements', 'requirement') }}">{{ icon('db') }}<span>Scénarios & traçabilité</span></a>
     <a href="/campagnes" class="{{ 'on' if nav in ('campaigns', 'campaign_page', 'compare_campaigns') }}">{{ icon('bolt') }}<span>Campagnes</span></a>
     <a href="/gestion-des-tests" class="{{ 'on' if nav == 'test_management' }}">{{ icon('doc') }}<span>Export Testiny</span></a>
     <a href="/validation" class="{{ 'on' if nav in ('validation', 'validation_req') }}">{{ icon('check') }}<span>Cas à valider</span>{% if side.pending %}<em class="hot">{{ side.pending }}</em>{% endif %}</a>
   </nav>
   <div class="side-title">Espaces</div>
+  <a class="side-add {{ 'on' if nav == 'new_project_form' }}" href="/projets/nouveau">+ Nouveau projet</a>
   <input class="side-filter" type="text" placeholder="Filtrer les espaces…" oninput="document.querySelectorAll('.space').forEach(e=>e.style.display=e.dataset.n.includes(this.value.toLowerCase())?'':'none')">
   {% for p in side.projects %}
-  <a class="space {{ 'on' if side.pid == p.id }}" data-n="{{ p.name|lower }}" href="{{ '/analyses' if nav == 'analyses' else '/' }}?projet={{ p.id }}"><span class="badge">{{ p.name.split()[-1][:2]|upper }}</span><span>{{ p.name }}</span><em>{{ p.n }}</em></a>
+  <a class="space {{ 'on' if side.pid == p.id }}" data-n="{{ p.name|lower }}" href="{{ request.path if nav in ('home', 'analyses', 'requirements', 'campaigns', 'test_management', 'validation', 'verdicts', 'reports') else '/' }}?projet={{ p.id }}"><span class="badge">{{ p.name.split()[-1][:2]|upper }}</span><span>{{ p.name }}</span><em>{{ p.n }}</em></a>
   {% endfor %}
   {% if side.recent %}<div class="side-title">Récentes</div>
   {% for s in side.recent %}<a class="recent {{ 'on' if side.sid == s.id }}" href="/discussions/{{ s.id }}">{{ s.title }}</a>{% endfor %}{% endif %}

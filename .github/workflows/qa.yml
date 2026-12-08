@@ -94,6 +94,16 @@ jobs:
           python -m mutmut run --no-progress || true
           python -m mutmut results > reports/mutmut-results.txt || true
 
+      - name: "5e. Scripts Playwright de l'application web User Management"
+        if: always()
+        continue-on-error: true
+        env:
+          QA_RESULTS_FILE: reports/results-usermgmt.json
+          QA_ARTIFACTS_DIR: reports/artifacts
+        run: |
+          python -m playwright install --with-deps chromium
+          python -m pytest automation -q --cov=usermgmt --cov-report=term
+
       - name: "5d. Campagne RUN-XXX (instantané figé, rejouable, archivé dans data/executions/)"
         if: always()
         continue-on-error: true

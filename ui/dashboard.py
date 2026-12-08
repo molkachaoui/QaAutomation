@@ -6,7 +6,7 @@ from collections import Counter
 from agents import memory, reporter, workflow
 from pipeline.common import CASES_DIR, PROMPT_LOG, REPORTS_DIR, ROOT
 
-HISTORY = ROOT / "memory" / "run_history.jsonl"
+from pipeline.report import HISTORY  # historique du projet courant
 
 PRIORITIES = [("high", "Haute"), ("medium", "Moyenne"), ("low", "Basse")]
 TYPES = [("positive", "Passant"), ("negative", "Non passant"), ("boundary", "Limite"), ("validation", "Validation")]

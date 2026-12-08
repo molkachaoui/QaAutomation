@@ -62,6 +62,12 @@
       <td><span class="stt {{ 'ok' if x.outcome == 'passed' else ('na' if x.outcome == 'skipped' else 'ko') }}">{{ x.outcome }}</span></td><td class="r">{{ x.duration }} s</td></tr>{% endfor %}
     </tbody></table></div>
   </section>
+  {% if r.artifacts %}<section class="gadget wide">
+    <header><h2>Preuves des échecs (Playwright)</h2><span class="hint">data/executions/{{ r.id }}/artifacts/</span></header>
+    <p class="small muted">Capture d'écran de la page au moment de l'échec, et trace Playwright à ouvrir avec <code>playwright show-trace fichier.trace.zip</code>.</p>
+    <div class="shots">{% for f in r.artifacts %}{% if f.endswith('.png') %}<a href="/campagnes/{{ r.id }}/preuves/{{ f }}" target="_blank"><img src="/campagnes/{{ r.id }}/preuves/{{ f }}" alt="{{ f }}"><span>{{ f }}</span></a>
+      {% else %}<a class="small" href="/campagnes/{{ r.id }}/preuves/{{ f }}">⬇ {{ f }}</a>{% endif %}{% endfor %}</div>
+  </section>{% endif %}
   <section class="gadget wide">
     <header><h2>Instantané figé</h2><span class="hint">data/executions/{{ r.id }}/snapshot/</span></header>
     <p class="small muted" style="columns:3;margin:0">{% for f in r.snapshot %}{{ f }}<br>{% endfor %}</p>

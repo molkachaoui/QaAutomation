@@ -150,7 +150,7 @@ class Verifier(Agent):
         summary = {k: sum(v["verdict"] == k for v in verdicts) for k in VERDICTS}
         out = {"generated_at": memory.now(), "failed_tests": len(failed),
                "total_tests": len(results["tests"]), "summary": summary, "verdicts": verdicts}
-        REPORTS_DIR.mkdir(exist_ok=True)
+        REPORTS_DIR.mkdir(parents=True, exist_ok=True)
         (REPORTS_DIR / "verdicts.json").write_text(json.dumps(out, ensure_ascii=False, indent=2),
                                                    encoding="utf-8")
         return out

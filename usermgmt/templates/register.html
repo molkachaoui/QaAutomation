@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% block title %}Inscription{% endblock %}
+{% block content %}
+<div class="card narrow"><h1>Créer un compte</h1>
+<form method="post" novalidate data-testid="register-form">
+  <label>Nom<input type="text" name="name" value="{{ form.name }}" data-testid="register-name"></label>
+  {% if errors.name %}<p class="field-error" data-testid="error-name">{{ errors.name }}</p>{% endif %}
+  <label>Email<input type="email" name="email" value="{{ form.email }}" data-testid="register-email"></label>
+  {% if errors.email %}<p class="field-error" data-testid="error-email">{{ errors.email }}</p>{% endif %}
+  <label>Mot de passe (8 caractères minimum)<input type="password" name="password" data-testid="register-password" autocomplete="new-password"></label>
+  {% if errors.password %}<p class="field-error" data-testid="error-password">{{ errors.password }}</p>{% endif %}
+  <button class="primary" data-testid="register-submit">Créer mon compte</button>
+</form>
+<p class="muted">Déjà inscrit ? <a href="/login" data-testid="link-login">Se connecter</a></p></div>
+{% endblock %}

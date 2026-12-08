@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% block title %}Connexion{% endblock %}
+{% block content %}
+<div class="card narrow"><h1>Connexion</h1>
+{% if errors.form %}<div class="alert error" data-testid="login-error" role="alert">{{ errors.form }}</div>{% endif %}
+<form method="post" novalidate data-testid="login-form">
+  <label>Email<input type="email" name="email" value="{{ email }}" data-testid="login-email" autocomplete="username"></label>
+  {% if errors.email %}<p class="field-error" data-testid="error-email">{{ errors.email }}</p>{% endif %}
+  <label>Mot de passe<input type="password" name="password" data-testid="login-password" autocomplete="current-password"></label>
+  {% if errors.password %}<p class="field-error" data-testid="error-password">{{ errors.password }}</p>{% endif %}
+  <button class="primary" data-testid="login-submit">Se connecter</button>
+</form>
+<p class="muted">Pas encore de compte ? <a href="/register" data-testid="link-register">Créer un compte</a></p></div>
+{% endblock %}

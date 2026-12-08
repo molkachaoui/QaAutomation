@@ -56,3 +56,15 @@ des tests ; 8 cas de format d'entrée reclassés « validation »). Export CSV T
 documentation officielle de l'import CSV (aucun point d'accès d'API supposé). Campagnes RUN-XXX :
 instantané immuable, exécution sur la copie figée, rejeu sans IA, comparaison test par test.
 
+
+## 12. Plusieurs projets et application web User Management (2026-12-08)
+
+Demande : une démo cohérente où l'on crée un projet et où tout le flux s'exécute. Second système sous
+test `usermgmt/` (login, inscription, profil) d'après le cahier des charges du binôme, avec 12 scripts
+Playwright écrits pendant la conception (sélecteurs data-testid, base réinitialisée avant chaque test,
+capture + trace en cas d'échec). Plateforme multi-projets : les chemins de pipeline/common.py deviennent
+« paresseux » et se résolvent sur le projet courant (variable de contexte par requête ou tâche de fond,
+sinon QA_PROJECT), ce qui laisse intact le projet Bibliothèque, la CI et run_demo.py. Prompts ajoutés :
+analyst_web.v1 (cas exécutés dans un navigateur) et linker.v1 (association cas -> scripts). Choix :
+pour une application web, l'IA ne réécrit pas des scripts qui existent ; elle associe, l'humain valide,
+et la correspondance validée (et non la numérotation de l'IA) relie les résultats aux cas.

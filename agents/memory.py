@@ -9,9 +9,9 @@ Format texte et ajout seul : lisible, versionnable dans git, et rejouable.
 import json
 from datetime import datetime, timezone
 
-from pipeline.common import ROOT
+from pipeline import projects
 
-MEMORY_DIR = ROOT / "memory"
+MEMORY_DIR = projects.lazy("memory")  # memory/ (bibliotheque) ou projects/<id>/memory/
 VALIDATED = MEMORY_DIR / "validated_cases.jsonl"
 DECISIONS = MEMORY_DIR / "decisions.jsonl"
 AI_ERRORS = MEMORY_DIR / "ai_errors.jsonl"
@@ -36,7 +36,7 @@ def read(path):
 
 
 def append(path, record):
-    MEMORY_DIR.mkdir(exist_ok=True)
+    MEMORY_DIR.mkdir(parents=True, exist_ok=True)
     record = {"at": now(), **record}
     with path.open("a", encoding="utf-8") as fh:
         fh.write(json.dumps(record, ensure_ascii=False) + "\n")
@@ -44,7 +44,7 @@ def append(path, record):
 
 
 def rewrite(path, rows):
-    MEMORY_DIR.mkdir(exist_ok=True)
+    MEMORY_DIR.mkdir(parents=True, exist_ok=True)
     path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
 
 
@@ -111,6 +111,6 @@ def update_baseline(entries):
     data = baseline()
     # on garde la première date de réussite d'une version donnée du test (diffs git stables)
     data.update({k: v for k, v in entries.items() if data.get(k, {}).get("hash") != v["hash"]})
-    MEMORY_DIR.mkdir(exist_ok=True)
+    MEMORY_DIR.mkdir(parents=True, exist_ok=True)
     BASELINE.write_text(json.dumps(dict(sorted(data.items())), ensure_ascii=False, indent=1) + "\n",
                         encoding="utf-8")

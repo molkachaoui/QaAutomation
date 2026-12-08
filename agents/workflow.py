@@ -9,12 +9,13 @@ Statuts d'un cas proposé : pending -> accepted | modified | rejected.
 """
 import json
 
+from pipeline import projects
 from pipeline.common import CASES_DIR, REQ_DIR, TESTS_DIR
 
 from . import memory
 
 PROPOSED_DIR = CASES_DIR / "proposed"
-PROPOSED_TESTS_DIR = TESTS_DIR.parent.parent / "tests_proposed"
+PROPOSED_TESTS_DIR = projects.lazy("tests_proposed")
 REVIEW_STATES = ("pending", "accepted", "modified", "rejected")
 EDITABLE = ("title", "description", "type", "priority", "preconditions", "test_data", "expected_result", "steps")
 CASE_TYPES = ("positive", "negative", "boundary", "validation")
@@ -35,8 +36,11 @@ def test_data_text(data):
 
 
 def automated_case_ids():
-    """Cas reliés à au moins un test APPROUVÉ (marqueur @pytest.mark.case dans tests/generated)."""
+    """Cas reliés à au moins un test APPROUVÉ (marqueur @pytest.mark.case dans tests/generated)
+    ou, pour un projet web, à au moins un script dans l'association validée (mapping.json)."""
     import re
+    if projects.is_web():
+        return {c for c, s in projects.mapping()["cases"].items() if s}
     ids = set()
     for path in TESTS_DIR.glob("test_req_*.py"):
         ids.update(re.findall(r'mark\.case\(\s*["\']([^"\']+)["\']', path.read_text(encoding="utf-8")))
@@ -87,8 +91,17 @@ def test_file(req_id):
     return TESTS_DIR / f"test_{req_id.lower().replace('-', '_')}.py"
 
 
+def has_tests(req_id):
+    if projects.is_web():
+        return req_id in projects.mapping()["requirements"]
+    return test_file(req_id).exists()
+
+
 def tests_up_to_date(req_id):
     """Vrai si le fichier de test a été généré à partir de la version courante des cas validés."""
+    if projects.is_web():
+        entry = projects.mapping()["requirements"].get(req_id)
+        return bool(entry) and entry.get("validated_at") == validated(req_id).get("validated_at")
     path = test_file(req_id)
     if not path.exists():
         return False
@@ -206,20 +219,95 @@ def requirement_status(req_id):
         stage = "à valider" if counts["pending"] else "prête à publier"
     elif has_validated and tests_up_to_date(req_id):
         stage = "tests générés"
-    elif has_validated and test_file(req_id).exists():
+    elif has_validated and has_tests(req_id):
         stage = "tests à régénérer"
     elif has_validated:
         stage = "cas validés"
     else:
         stage = "à analyser"
     return {"stage": stage, "proposal": bool(prop), "counts": counts,
-            "validated": len(validated(req_id)["cases"]), "has_tests": test_file(req_id).exists(),
+            "validated": len(validated(req_id)["cases"]), "has_tests": has_tests(req_id),
             "code_pending": proposed_test_file(req_id).exists()}
 
 
 # ------------------------------------------------ validation humaine du code de test généré
 def proposed_test_file(req_id):
+    if projects.is_web():
+        return PROPOSED_TESTS_DIR / f"mapping_{req_id.lower().replace('-', '_')}.txt"
     return PROPOSED_TESTS_DIR / test_file(req_id).name
+
+
+def current_test_text(req_id):
+    """Code de test en service (projet API) ou association en service (projet web), sinon None."""
+    if projects.is_web():
+        return mapping_text(req_id) if has_tests(req_id) else None
+    path = test_file(req_id)
+    return path.read_text(encoding="utf-8") if path.exists() else None
+
+
+# ------------------------------------------------ projets web : association cas -> scripts
+MAPPING_HELP = ("# Association des cas validés de {req} aux scripts automatisés (Playwright).\n"
+                "# Une ligne par cas : TC-{req}-01 => TC001, TC002\n"
+                "# Rien après « => » : aucun script ne couvre ce cas (il restera « Non automatisé »).\n")
+
+
+def mapping_text(req_id, assoc=None):
+    """Texte éditable « cas => scripts » (avec le catalogue des scripts en commentaire)."""
+    current = projects.mapping()["cases"] if assoc is None else assoc
+    lines = [MAPPING_HELP.format(req=req_id).rstrip("\n")]
+    for case in validated(req_id)["cases"]:
+        lines.append(f"# {case['id']} : {case['title']}")
+        lines.append(f"{case['id']} => {', '.join(current.get(case['id'], []))}")
+    lines.append("#")
+    lines.append("# Scripts disponibles :")
+    lines += [f"#   {s['id']} : {s['doc']}" for s in projects.scripts()]
+    return "\n".join(lines) + "\n"
+
+
+def parse_mapping(req_id, text):
+    """Lit le texte « cas => scripts » ; renvoie (association, problèmes bloquants, remarques)."""
+    known_cases = [c["id"] for c in validated(req_id)["cases"]]
+    known_scripts = {s["id"] for s in projects.scripts()}
+    assoc, errors, notes = {}, [], []
+    for n, line in enumerate((text or "").splitlines(), 1):
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        case, sep, rest = line.partition("=>")
+        case = case.strip()
+        if not sep:
+            errors.append(f"Ligne {n} : « => » manquant")
+            continue
+        if case not in known_cases:
+            errors.append(f"Ligne {n} : cas inconnu {case} (cas validés de {req_id} seulement)")
+            continue
+        ids = [x.strip() for x in rest.replace(";", ",").split(",") if x.strip()]
+        unknown = [x for x in ids if x not in known_scripts]
+        if unknown:
+            errors.append(f"Ligne {n} : script(s) inconnu(s) {', '.join(unknown)}")
+        assoc[case] = [x for x in ids if x in known_scripts]
+    for case in known_cases:
+        if not assoc.get(case):
+            notes.append(f"{case} : aucun script associé (restera « Non automatisé »)")
+    return assoc, errors, notes
+
+
+def _approve_mapping(req_id, text, prop, reviewer):
+    assoc, errors, notes = parse_mapping(req_id, text if text is not None else prop["code"])
+    if errors:
+        raise ValueError("Association refusée : " + " / ".join(errors))
+    original, _, _ = parse_mapping(req_id, prop["code"])
+    decision = "accepted" if assoc == original else "modified"
+    data = projects.mapping()
+    data["cases"] = {k: v for k, v in data["cases"].items() if not k.startswith(f"TC-{req_id}-")}
+    data["cases"].update({k: v for k, v in assoc.items() if v})
+    data["requirements"][req_id] = {"validated_at": validated(req_id).get("validated_at"),
+                                    "approved_at": memory.now(), "decision": decision}
+    projects.save_mapping(data)
+    memory.record_decision("test_code", f"mapping {req_id}", decision, reviewer=reviewer,
+                           requirement_id=req_id, remaining_issues=notes)
+    _drop_proposed_test(req_id)
+    return decision, notes
 
 
 def proposed_test(req_id):
@@ -228,9 +316,9 @@ def proposed_test(req_id):
     if not path.exists():
         return None
     meta = _read(path.with_suffix(".json"), {}) or {}
-    return {"requirement_id": req_id, "file": test_file(req_id).name, "code": path.read_text(encoding="utf-8"),
-            "current": test_file(req_id).read_text(encoding="utf-8") if test_file(req_id).exists() else None,
-            **meta}
+    return {"requirement_id": req_id, "kind": "mapping" if projects.is_web() else "code",
+            "file": "mapping.json" if projects.is_web() else test_file(req_id).name,
+            "code": path.read_text(encoding="utf-8"), "current": current_test_text(req_id), **meta}
 
 
 def save_proposed_test(req_id, code, **meta):
@@ -260,6 +348,8 @@ def approve_test(req_id, code=None, reviewer="humain"):
     prop = proposed_test(req_id)
     if not prop:
         raise ValueError(f"{req_id} : aucun code de test en attente")
+    if projects.is_web():
+        return _approve_mapping(req_id, code, prop, reviewer)
     final = (code if code is not None else prop["code"]).replace("\r\n", "\n")
     ids = [c["id"] for c in validated(req_id)["cases"]]
     issues = static_issues(final, ids)
@@ -281,7 +371,8 @@ def reject_test(req_id, reason, reviewer="humain"):
     prop = proposed_test(req_id)
     if not prop:
         raise ValueError(f"{req_id} : aucun code de test en attente")
-    memory.record_decision("test_code", test_file(req_id).name, "rejected", reviewer=reviewer,
+    item = f"mapping {req_id}" if projects.is_web() else test_file(req_id).name
+    memory.record_decision("test_code", item, "rejected", reviewer=reviewer,
                            requirement_id=req_id, reason=reason)
     if reason:
         memory.record_ai_error("test_code_rejete", f"Code de test rejeté par le relecteur : {reason}",

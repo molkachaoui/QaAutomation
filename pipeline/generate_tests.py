@@ -81,7 +81,7 @@ def check_all():
         stats["compilable_files"] += int(ok)
     stats["total_cases"] = len(case_ids)
     stats["automated_cases"] = len(case_ids & linked)
-    REPORTS_DIR.mkdir(exist_ok=True)
+    REPORTS_DIR.mkdir(parents=True, exist_ok=True)
     (REPORTS_DIR / "generation_stats.json").write_text(
         json.dumps(stats, indent=2), encoding="utf-8")
     print(f"Fichiers compilables : {stats['compilable_files']}/{len(stats['files'])} ; "

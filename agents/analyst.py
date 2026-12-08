@@ -11,6 +11,13 @@ from .base import Agent
 class Analyst(Agent):
     name = "analyst"
     template = "analyst.v2"
+    web_template = "analyst_web.v1"  # projets dont la cible est une application web
+
+    def __init__(self):
+        from pipeline import projects
+        if projects.is_web():
+            self.template = self.web_template
+        super().__init__()
 
     def examples(self, req_id, req_text, k=4):
         """RAG : cas validés d'AUTRES exigences les plus proches de celle-ci."""

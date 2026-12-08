@@ -1,6 +1,6 @@
 """Projets et discussions (sessions d'analyse) de l'interface conversationnelle.
 
-    projects/<id>.json          un projet = un système sous test (pour l'instant : API Bibliothèque)
+    projects/<id>.json          un projet = un système sous test (voir pipeline/projects.py)
     memory/sessions/<id>.json   une discussion : exigences ciblées + fil de messages des agents
 
 Chaque action lancée depuis le chat s'exécute en arrière-plan (une à la fois) et ajoute ses
@@ -18,11 +18,10 @@ import traceback
 import uuid
 
 from agents import memory, workflow
-from pipeline import llm
+from pipeline import llm, projects as registry
 from pipeline.common import REPORTS_DIR, REQ_DIR, ROOT
 
-PROJECTS_DIR = ROOT / "projects"
-SESSIONS_DIR = memory.MEMORY_DIR / "sessions"
+SESSIONS_DIR = ROOT / "memory" / "sessions"  # discussions de tous les projets
 SESSION_ID = re.compile(r"^[0-9]{8}-[0-9]{6}-[0-9a-f]{4}$")
 ROLES = {"user": "Vous", "system": "Orchestrateur", "analyst": "Agent Analyste",
          "test_writer": "Agent Générateur", "executor": "Exécution (pytest)",
@@ -47,13 +46,11 @@ def _write(path, data):
 
 # ------------------------------------------------------------------ projets
 def projects():
-    rows = [_read(p) for p in sorted(PROJECTS_DIR.glob("*.json"))]
-    return [r for r in rows if r] or [{"id": "bibliotheque", "name": "API Bibliothèque",
-                                       "description": "Système sous test du projet"}]
+    return registry.listing()
 
 
 def project(pid):
-    return next((p for p in projects() if p["id"] == pid), None)
+    return registry.get(pid)
 
 
 def project_overview(pid):
@@ -185,8 +182,29 @@ def _analyse(sid, req_ids):
                             f"{rag_ids}. À vous de valider chaque cas.", kind="cases", requirement_id=req_id)
 
 
+def _link(sid, req_ids):
+    """Projet web : l'Agent Générateur associe les cas validés aux scripts Playwright existants."""
+    from agents.linker import Linker
+    agent = Linker()
+    n = len(registry.scripts())
+    for req_id in req_ids:
+        if not workflow.validated(req_id)["cases"]:
+            say(sid, "test_writer", f"{req_id} : aucun cas validé, rien à associer.")
+            continue
+        say(sid, "test_writer", f"{req_id} : association des cas validés aux {n} scripts Playwright de l'équipe…")
+        path, history = agent.run(req_id)
+        prop = workflow.proposed_test(req_id) or {}
+        left = history[-1]["issues"]
+        say(sid, "test_writer", f"{req_id} : association proposée ({prop.get('method', '?')})."
+            + (f" Remarques : {' / '.join(left)}." if left else " Chaque cas a au moins un script.")
+            + " Elle ne sera utilisée qu'après ton approbation ci-dessous (tu peux la corriger).",
+            kind="tests", requirement_id=req_id, file=path.name)
+
+
 def _generate(sid, req_ids):
     from agents.test_writer import TestWriter
+    if registry.is_web():
+        return _link(sid, req_ids)
     if not llm.is_configured():
         say(sid, "test_writer", f"{llm.missing_key_message()} : génération impossible. Les tests "
                                 "versionnés restent utilisés.")
@@ -209,10 +227,16 @@ def _generate(sid, req_ids):
 def _execute(sid, req_ids, demo_bug=False):
     """Nouvelle campagne RUN-XXX : instantané, toute la suite (métriques cohérentes), Vérificateur."""
     from pipeline import campaign
+    p = registry.current()
+    how = ("scripts Playwright dans Chromium, reliés aux cas par l'association validée" if p.get("kind") == "web"
+           else f"pytest --cov={p.get('cov', 'app')}")
     say(sid, "executor", "Nouvelle campagne : instantané des exigences, des cas validés et du code approuvé, "
-                         "puis pytest --cov=app" + (" (bug injecté : plafond de 20 € supprimé)" if demo_bug else ""))
+                         f"puis {how}" + (f" (bug injecté : {p.get('demo_bug_label')})" if demo_bug else ""))
     meta = campaign.run(label=f"Discussion « {get(sid)['title']} »", demo_bug=demo_bug, log=lambda _m: None)
     t = meta["totals"]
+    if meta.get("artifacts"):
+        say(sid, "executor", f"Preuves des échecs (capture d'écran + trace Playwright) : "
+                             f"data/executions/{meta['run_id']}/artifacts/ ({len(meta['artifacts'])} fichier(s)).")
     if meta["status"] == "infra_error":
         say(sid, "executor", f"{meta['run_id']} : erreur d'infrastructure (pytest code {meta['pytest_returncode']}), "
                              "ce n'est pas un échec fonctionnel.", kind="error", trace=meta.get("pytest_output_tail", ""))
@@ -245,12 +269,14 @@ ACTIONS = {"analyse": ("Agent Analyste", _analyse), "generate": ("Agent Généra
 def start(sid, action, **kwargs):
     if action not in ACTIONS:
         raise ValueError("Action inconnue")
+    pid = (get(sid) or {}).get("project") or registry.current_id()
     with _LOCK:
         if any(_BUSY.values()):
             raise RuntimeError("Un agent travaille déjà : attendez la fin de son message.")
         _BUSY[sid] = ACTIONS[action][0]
 
     def work():
+        registry.set_current(pid)  # l'agent travaille dans le projet de la discussion
         try:
             ACTIONS[action][1](sid, **kwargs)
         except Exception as exc:  # le chat doit toujours recevoir une réponse
@@ -262,6 +288,14 @@ def start(sid, action, **kwargs):
 
 
 # ------------------------------------------------------------------ chat libre
+WEB_SUGGESTIONS = [
+    ("search", "Analyse toutes les exigences"),
+    ("list", "Où en sont les exigences ?"),
+    ("code", "Génère les tests des exigences validées"),
+    ("play", "Exécute les tests et vérifie les échecs"),
+    ("bug", "Lance les tests avec le bug de démonstration"),
+    ("doc", "Rédige les rapports pour les développeurs et la QA"),
+]
 SUGGESTIONS = [
     ("search", "Analyse l'exigence REQ-11 sur les pénalités de retard"),
     ("list", "Où en sont les exigences ?"),
@@ -270,6 +304,10 @@ SUGGESTIONS = [
     ("code", "Génère les tests des exigences validées"),
     ("doc", "Rédige les rapports pour les développeurs et la QA"),
 ]
+def suggestions():
+    return WEB_SUGGESTIONS if registry.is_web() else SUGGESTIONS
+
+
 HELP = ("Je coordonne quatre agents. Vous pouvez écrire par exemple : « Analyse REQ-11 » "
         "(l'Analyste propose des cas à valider), « Génère les tests de REQ-11 », « Exécute les "
         "tests » (ajoutez « avec le bug » pour la démo du Vérificateur), « Rédige les rapports », "

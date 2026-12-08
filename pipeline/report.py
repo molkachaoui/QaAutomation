@@ -20,6 +20,7 @@ from collections import defaultdict
 from datetime import datetime
 
 from . import llm
+from . import projects
 from .common import CASES_DIR, PROMPT_LOG, REPORTS_DIR, REQ_DIR, ROOT, load_dotenv
 
 
@@ -113,7 +114,7 @@ def build():
     tests = results["tests"]
     coverage = _load(REPORTS_DIR / "coverage.json")
     gen = _load(REPORTS_DIR / "generation_stats.json", {})
-    mutation = mutation_stats()
+    mutation = mutation_stats() if projects.current_id() == projects.DEFAULT else None  # mutmut : API seulement
 
     outcomes = defaultdict(int)
     for t in tests:
@@ -148,6 +149,8 @@ def build():
                              "passed": passed, "covered": passed == len(cases)})
 
     agents = agent_stats()
+    web_auto = ({c for c, scripts in projects.mapping()["cases"].items() if scripts}
+                if projects.is_web() else None)  # projet web : cas reliés à un script par l'association validée
     metrics = {
         "generated_at": datetime.now().isoformat(timespec="seconds"),
         "commit": git_commit(),
@@ -160,7 +163,9 @@ def build():
         "pass_rate": pct(outcomes["passed"], executed),
         "executable_rate": pct(gen.get("collected_tests", 0), gen.get("declared_tests", 0)),
         "compilable_files": f"{gen.get('compilable_files', 0)}/{len(gen.get('files', []))}",
-        "case_automation_rate": pct(gen.get("automated_cases", 0), gen.get("total_cases", all_cases)),
+        "case_automation_rate": (pct(sum(c["id"] in web_auto for r in requirements for c in r["cases"]), all_cases)
+                                 if web_auto is not None else
+                                 pct(gen.get("automated_cases", 0), gen.get("total_cases", all_cases))),
         "requirement_coverage": pct(sum(r["covered"] for r in requirements), len(requirements)),
         "code_coverage": round(coverage["totals"]["percent_covered"], 1) if coverage else None,
         "branch_coverage": (pct(coverage["totals"].get("covered_branches", 0),
@@ -175,7 +180,7 @@ def build():
         "acceptance_rate": agents["review"]["acceptance_rate"],
         **agents,
     }
-    REPORTS_DIR.mkdir(exist_ok=True)
+    REPORTS_DIR.mkdir(parents=True, exist_ok=True)
     (REPORTS_DIR / "metrics.json").write_text(json.dumps(metrics, ensure_ascii=False, indent=2),
                                               encoding="utf-8")
     (REPORTS_DIR / "report.html").write_text(render_html(metrics, requirements, tests),
@@ -186,7 +191,7 @@ def build():
     return metrics
 
 
-HISTORY = ROOT / "memory" / "run_history.jsonl"
+HISTORY = projects.lazy("memory") / "run_history.jsonl"
 
 
 def record_run(metrics):
@@ -197,7 +202,7 @@ def record_run(metrics):
     row["demo_bug"] = os.environ.get("QA_DEMO_BUG") or None
     row["run_id"] = os.environ.get("QA_RUN_ID") or None
     row["bugs"] = (metrics.get("verifier") or {}).get("bug_application", 0)
-    HISTORY.parent.mkdir(exist_ok=True)
+    HISTORY.parent.mkdir(parents=True, exist_ok=True)
     with HISTORY.open("a", encoding="utf-8") as fh:
         fh.write(json.dumps(row, ensure_ascii=False) + "\n")
 
@@ -240,7 +245,7 @@ def render_html(m, requirements, tests):
     tiles = [
         ("Taux de réussite", m["pass_rate"], f"{m['tests_passed']} / {m['tests_total']} tests"),
         ("Tests exécutables", m["executable_rate"], f"fichiers compilables {m['compilable_files']}"),
-        ("Couverture de code", m["code_coverage"], "lignes de app/ exécutées"),
+        ("Couverture de code", m["code_coverage"], f"lignes de {projects.current().get('cov', 'app')}/ exécutées"),
         ("Score de mutation", m["mutation_score"],
          (f"{m['mutation']['killed'] + m['mutation']['timeout']} / {m['mutation']['total']} mutants tués"
           if m["mutation"] else "mutmut non exécuté")),
