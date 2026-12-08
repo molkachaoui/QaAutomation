@@ -76,8 +76,8 @@ class GroqProvider:
     """
     name = "groq"
     key_env = "GROQ_API_KEY"
-    default_model = "llama-3.3-70b-versatile"
-    preferred = ["llama-3.3-70b-versatile", "openai/gpt-oss-120b", "openai/gpt-oss-20b",
+    default_model = "openai/gpt-oss-120b"
+    preferred = ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "llama-3.3-70b-versatile",
                  "llama-3.1-8b-instant"]
     base = "https://api.groq.com/openai/v1"
     _resolved = {}

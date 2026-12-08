@@ -161,7 +161,7 @@ Copier `.env.example` en `.env` (jamais versionné) :
 | `LLM_PROVIDER` | fournisseur LLM : `groq` ou `gemini` | `groq` |
 | `GROQ_API_KEY` | clé gratuite Groq (étapes 1 et 3) | — (étapes ignorées) |
 | `GEMINI_API_KEY` | clé gratuite Google AI Studio (si `LLM_PROVIDER=gemini`) | — |
-| `LLM_MODEL` | remplace le modèle par défaut du fournisseur | `llama-3.3-70b-versatile` / `gemini-2.5-flash` |
+| `LLM_MODEL` | remplace le modèle par défaut du fournisseur | `openai/gpt-oss-120b` / `gemini-2.5-flash` |
 | `LLM_TEMPERATURE` | variabilité des réponses (basse = plus reproductible) | `0.2` |
 | `QASE_API_TOKEN` | jeton API Qase | — (export ignoré) |
 | `QASE_PROJECT_CODE` | code du projet Qase (ex. `LIB`) | — |
