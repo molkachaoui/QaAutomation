@@ -1,0 +1,94 @@
+{% extends "base.html" %}{% block title %}Validation {{ req_id }}{% endblock %}
+{% block content %}
+<p class="sub"><a href="/validation">← Validation des cas</a></p>
+<div class="row" style="justify-content:space-between;flex-wrap:wrap">
+  <h1>{{ req_id }} — {{ title }}</h1>
+  <div class="row">
+    <form method="post" action="/validation/{{ req_id }}/lancer/analyse"><button {{ 'disabled title="clé LLM absente"' if not cfg.key }}>Nouvelle proposition (Analyste)</button></form>
+    <form method="post" action="/validation/{{ req_id }}/lancer/generate"><button {{ 'disabled title="clé LLM absente"' if not cfg.key or not validated.cases }}>Générer les tests (Générateur)</button></form>
+  </div>
+</div>
+<p class="sub">Étape : <span class="pill info">{{ status.stage }}</span></p>
+
+<div class="grid two" style="margin-top:12px">
+<section>
+{% if prop %}
+  <h2>Proposition de l'IA ({{ prop.cases|length }} cas)</h2>
+  <p class="muted" style="font-size:.86rem;margin-top:-6px">{{ prop.agent }} · modèle <code>{{ prop.model }}</code> · {{ prop.generated_at[:16].replace('T', ' ') }}
+  {% if prop.rag_examples %}<br>Exemples retrouvés par le RAG : {% for r in prop.rag_examples %}<code>{{ r.case }}</code>{{ ', ' if not loop.last }}{% endfor %}{% endif %}
+  {% if prop.finalized_at %}<br><b>Publiée le {{ prop.finalized_at[:16].replace('T', ' ') }}</b>{% endif %}</p>
+
+  {% for c in prop.cases %}{% set st = c.review.status %}
+  <div class="card case-review {{ st }}" id="{{ c.id }}">
+    <div class="row" style="justify-content:space-between">
+      <div><b>{{ c.id }}</b> <span class="pill info">{{ c.type }}</span> <span class="pill na">{{ c.priority }}</span></div>
+      <span class="pill {{ {'pending':'warn','accepted':'ok','modified':'info','rejected':'ko'}[st] }}">{{ {'pending':'en attente','accepted':'accepté','modified':'modifié','rejected':'rejeté'}[st] }}</span>
+    </div>
+    <h3 style="margin:8px 0 4px">{{ c.title }}</h3>
+    {% if c.covers %}<p class="muted" style="margin:0;font-size:.85rem">Couvre : {{ c.covers }}</p>{% endif %}
+    {% if c.preconditions %}<p class="muted" style="margin:4px 0 0;font-size:.88rem">Préconditions : {{ c.preconditions }}</p>{% endif %}
+    <ol class="st">{% for s in c.steps %}<li>{{ s.action }}<br><span class="muted">→ {{ s.expected }}</span></li>{% endfor %}</ol>
+    <p style="margin:6px 0 0;font-size:.9rem"><span class="muted">Résultat attendu :</span> {{ c.expected_result }}</p>
+    {% if st == 'modified' %}<p class="muted" style="font-size:.84rem">Champs modifiés : {{ c.review.changed_fields|join(', ') }}</p>{% endif %}
+    {% if st == 'rejected' %}<p class="muted" style="font-size:.84rem">Motif : {{ c.review.reason }}</p>{% endif %}
+
+    {% if not prop.finalized_at %}
+    <div class="row actions">
+      {% if st == 'pending' %}
+      <form method="post" action="/validation/{{ req_id }}/cas/{{ c.id }}"><input type="hidden" name="action" value="accept"><button class="primary">Accepter</button></form>
+      {% else %}
+      <form method="post" action="/validation/{{ req_id }}/cas/{{ c.id }}"><input type="hidden" name="action" value="reset"><button>Annuler la décision</button></form>
+      {% endif %}
+    </div>
+    {% if st == 'pending' %}
+    <details class="sub-form"><summary>Modifier puis accepter</summary>
+      <form method="post" action="/validation/{{ req_id }}/cas/{{ c.id }}" class="form">
+        <input type="hidden" name="action" value="edit">
+        <label>Titre<input type="text" name="title" value="{{ c.title }}"></label>
+        <div class="row">
+          <label>Type<select name="type">{% for t in ('positive','negative','boundary') %}<option {{ 'selected' if c.type == t }}>{{ t }}</option>{% endfor %}</select></label>
+          <label>Priorité<select name="priority">{% for t in ('high','medium','low') %}<option {{ 'selected' if c.priority == t }}>{{ t }}</option>{% endfor %}</select></label>
+        </div>
+        <label>Préconditions<input type="text" name="preconditions" value="{{ c.preconditions }}"></label>
+        <label>Étapes (une par ligne : action => résultat attendu)
+          <textarea name="steps" rows="{{ c.steps|length + 1 }}">{% for s in c.steps %}{{ s.action }} => {{ s.expected }}
+{% endfor %}</textarea></label>
+        <label>Résultat attendu<input type="text" name="expected_result" value="{{ c.expected_result }}"></label>
+        <button class="primary">Enregistrer la modification</button>
+      </form>
+    </details>
+    <details class="sub-form"><summary>Rejeter</summary>
+      <form method="post" action="/validation/{{ req_id }}/cas/{{ c.id }}" class="form">
+        <input type="hidden" name="action" value="reject">
+        <label>Motif (mémorisé et renvoyé à l'Analyste)<input type="text" name="reason" required placeholder="ex. comportement non spécifié par l'exigence"></label>
+        <button>Rejeter ce cas</button>
+      </form>
+    </details>
+    {% endif %}{% endif %}
+  </div>
+  {% endfor %}
+
+  {% if not prop.finalized_at %}
+  <div class="card publish">
+    <div><b>Publier les cas validés</b><div class="muted" style="font-size:.86rem">
+      {{ counts.accepted + counts.modified }} cas seront publiés{% if counts.pending %} ; {{ counts.pending }} cas encore en attente de décision{% endif %}.
+      Ils remplacent les cas validés actuels de {{ req_id }}.</div></div>
+    <form method="post" action="/validation/{{ req_id }}/publier"><button class="primary" {{ 'disabled' if counts.pending or not (counts.accepted + counts.modified) }}>Publier</button></form>
+  </div>
+  {% endif %}
+{% else %}
+  <div class="empty">Aucune proposition de l'Analyste pour cette exigence.</div>
+{% endif %}
+</section>
+<section>
+  <h2>Exigence</h2>
+  <div class="card req">{{ body|safe }}</div>
+  <h2>Cas validés actuels ({{ validated.cases|length }})</h2>
+  {% if validated.validated_at %}<p class="muted" style="font-size:.86rem;margin-top:-6px">Validés le {{ validated.validated_at[:16].replace('T', ' ') }}</p>{% endif %}
+  {% for c in validated.cases %}
+  <details class="case"><summary><b>{{ c.id }}</b> {{ c.title }} <span class="pill info">{{ c.type }}</span></summary>
+    <ol class="st">{% for s in c.steps %}<li>{{ s.action }}<br><span class="muted">→ {{ s.expected }}</span></li>{% endfor %}</ol></details>
+  {% else %}<div class="empty">Aucun cas validé.</div>{% endfor %}
+</section>
+</div>
+{% endblock %}

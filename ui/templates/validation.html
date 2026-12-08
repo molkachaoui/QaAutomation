@@ -1,0 +1,33 @@
+{% extends "base.html" %}{% block title %}Validation des cas{% endblock %}
+{% block content %}
+<h1>Validation humaine n°1 : cas proposés par l'Agent Analyste</h1>
+<p class="sub">L'Analyste lit chaque exigence et s'appuie sur les cas déjà validés (RAG) pour proposer des cas.
+Vous acceptez, modifiez ou rejetez chacun ; seuls les cas validés partent vers Qase et vers l'Agent Générateur.</p>
+
+<div class="grid tiles">
+  <div class="card tile {{ 'muted' if stats.acceptance_rate is none else ('good' if stats.acceptance_rate >= 80 else ('warn' if stats.acceptance_rate >= 60 else 'bad')) }}">
+    <div class="label">Cas acceptés sans modification</div>
+    <div class="value">{{ 'n/d' if stats.acceptance_rate is none else stats.acceptance_rate ~ ' %' }}</div>
+    <div class="hint">{{ stats.reviewed }} cas relus par un humain</div>
+    <div class="meter"><span style="width:{{ stats.acceptance_rate or 0 }}%"></span></div></div>
+  <div class="card tile"><div class="label">Acceptés tels quels</div><div class="value">{{ stats.accepted }}</div><div class="hint">décision finale par cas</div></div>
+  <div class="card tile"><div class="label">Modifiés</div><div class="value">{{ stats.modified }}</div><div class="hint">corrigés par le relecteur</div></div>
+  <div class="card tile"><div class="label">Rejetés</div><div class="value">{{ stats.rejected }}</div><div class="hint">motif enregistré en mémoire</div></div>
+</div>
+
+<h2>Exigences</h2>
+<div class="card" style="padding:0;overflow:auto">
+<table>
+<tr><th>Exigence</th><th>Étape</th><th>Proposition en cours</th><th class="num">Cas validés</th><th></th></tr>
+{% for r in rows %}
+<tr>
+  <td><b>{{ r.id }}</b> {{ r.title }}</td>
+  <td><span class="pill {{ {'à valider':'warn','prête à publier':'info','tests générés':'ok','tests à régénérer':'warn','cas validés':'info'}.get(r.stage, 'na') }}">{{ r.stage }}</span></td>
+  <td class="muted" style="font-size:.86rem">{% if r.proposal %}{{ r.counts.pending }} en attente · {{ r.counts.accepted }} acceptés · {{ r.counts.modified }} modifiés · {{ r.counts.rejected }} rejetés{% else %}aucune{% endif %}</td>
+  <td class="num">{{ r.validated }}</td>
+  <td><a href="/validation/{{ r.id }}">{{ 'Relire' if r.stage == 'à valider' else 'Ouvrir' }} →</a></td>
+</tr>
+{% endfor %}
+</table></div>
+{% if not cfg.key %}<p class="muted" style="font-size:.88rem">Clé LLM absente : les agents Analyste et Générateur ne peuvent pas être lancés, mais la relecture des propositions existantes fonctionne.</p>{% endif %}
+{% endblock %}

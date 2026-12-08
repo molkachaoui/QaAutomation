@@ -1,0 +1,98 @@
+{
+  "requirement_id": "REQ-10",
+  "agent": "generate_cases.v1 (avant architecture agents)",
+  "model": "groq/openai/gpt-oss-120b",
+  "generated_at": "2026-12-08T00:00:00+00:00",
+  "rag_examples": [],
+  "cases": [
+    {
+      "id": "TC-REQ-10-01",
+      "title": "Premier emprunt accepté pour un nouveau membre",
+      "type": "positive",
+      "priority": "high",
+      "preconditions": "Un membre créé avec make_member(); aucun emprunt actif",
+      "steps": [
+        {
+          "action": "api.post('/loans', json={'book_id': make_book()['id'], 'member_id': make_member()['id']})",
+          "expected": "code 201 et corps contenant l'emprunt créé avec returned_at=null"
+        }
+      ],
+      "expected_result": "Le prêt est créé avec succès (201)",
+      "review": {
+        "status": "pending"
+      }
+    },
+    {
+      "id": "TC-REQ-10-02",
+      "title": "Troisième emprunt actif accepté (limite atteinte)",
+      "type": "boundary",
+      "priority": "high",
+      "preconditions": "Membre avec 2 emprunts actifs (créés préalablement via POST /loans)",
+      "steps": [
+        {
+          "action": "api.post('/loans', json={'book_id': make_book()['id'], 'member_id': member_id})",
+          "expected": "code 201 et emprunt ajouté, total d'emprunts actifs = 3"
+        }
+      ],
+      "expected_result": "Le troisième prêt est accepté (201)",
+      "review": {
+        "status": "pending"
+      }
+    },
+    {
+      "id": "TC-REQ-10-03",
+      "title": "Quatrième emprunt refusé (dépassement de la limite)",
+      "type": "negative",
+      "priority": "high",
+      "preconditions": "Membre avec déjà 3 emprunts actifs",
+      "steps": [
+        {
+          "action": "api.post('/loans', json={'book_id': make_book()['id'], 'member_id': member_id})",
+          "expected": "code 409 et corps {'error': 'Maximum active loans reached'}"
+        }
+      ],
+      "expected_result": "Le prêt est rejeté avec l'erreur 409",
+      "review": {
+        "status": "pending"
+      }
+    },
+    {
+      "id": "TC-REQ-10-04",
+      "title": "Emprunt possible après retour d'un livre",
+      "type": "positive",
+      "priority": "high",
+      "preconditions": "Membre avec 3 emprunts actifs; l'un d'eux est retourné via POST /loans/{id}/return",
+      "steps": [
+        {
+          "action": "api.post(f'/loans/{loan_id_to_return}/return', json={})",
+          "expected": "code 200 et champ returned_at renseigné"
+        },
+        {
+          "action": "api.post('/loans', json={'book_id': make_book()['id'], 'member_id': member_id})",
+          "expected": "code 201 et nouvel emprunt créé, total d'emprunts actifs = 3"
+        }
+      ],
+      "expected_result": "Après le retour, le membre peut de nouveau emprunter (201)",
+      "review": {
+        "status": "pending"
+      }
+    },
+    {
+      "id": "TC-REQ-10-05",
+      "title": "Erreur 409 lorsqu'un emprunt est créé alors que le membre a déjà 3 prêts actifs simultanés",
+      "type": "boundary",
+      "priority": "medium",
+      "preconditions": "Membre avec exactement 3 prêts actifs (créés précédemment)",
+      "steps": [
+        {
+          "action": "api.post('/loans', json={'book_id': make_book()['id'], 'member_id': member_id})",
+          "expected": "code 409 et message d'erreur indiquant la limite d'emprunts actifs"
+        }
+      ],
+      "expected_result": "Le serveur renvoie 409, aucune création de prêt",
+      "review": {
+        "status": "pending"
+      }
+    }
+  ]
+}

@@ -1,86 +1,55 @@
+"""Tests générés à partir de cases/REQ-05.json (jeu de référence relu)."""
 import pytest
-from datetime import datetime
+
 
 @pytest.mark.case("TC-REQ-05-01")
-def test_recuperation_livre_existant_par_id(api, make_book):
-    """Récupération d'un livre existant par ID"""
-    # création du livre
-    created = api.post("/books", json=make_book()).json()
-    book_id = created["id"]
-    # récupération
-    resp = api.get(f"/books/{book_id}")
+def test_get_existing_book(api, make_book):
+    """Consulter un livre existant."""
+    book = make_book()
+    resp = api.get(f"/books/{book['id']}")
     assert resp.status_code == 200
-    data = resp.json()
-    assert data["id"] == book_id
-    for field in ("isbn", "title", "author", "total_copies", "available_copies"):
-        assert data[field] == created[field]
+    assert resp.json() == book
+
 
 @pytest.mark.case("TC-REQ-05-02")
-def test_erreur_404_id_livre_inexistant(api):
-    """Erreur 404 pour un ID de livre inexistant"""
-    resp = api.get("/books/999999")
+def test_get_unknown_book(api):
+    """Consulter un livre inexistant."""
+    resp = api.get("/books/999999999")
     assert resp.status_code == 404
-    assert resp.json() == {"error": "Book not found"}
+    assert "error" in resp.json()
+
 
 @pytest.mark.case("TC-REQ-05-03")
-def test_liste_livres_triee_par_id_croissant(api, make_book):
-    """Liste des livres triée par ID croissant"""
-    # créer trois livres
-    ids = []
-    for _ in range(3):
-        created = api.post("/books", json=make_book()).json()
-        ids.append(created["id"])
-    # récupérer la liste
+def test_list_books_sorted(api, make_book):
+    """Lister les livres triés par id."""
+    first, second = make_book(), make_book()
     resp = api.get("/books")
     assert resp.status_code == 200
-    books = resp.json()
-    # extraire les ids présents dans la réponse
-    returned_ids = [b["id"] for b in books if b["id"] in ids]
-    # vérifier l'ordre croissant
-    assert returned_ids == sorted(returned_ids)
+    ids = [b["id"] for b in resp.json()]
+    assert first["id"] in ids and second["id"] in ids
+    assert ids == sorted(ids)
+
 
 @pytest.mark.case("TC-REQ-05-04")
-def test_recherche_partielle_insensible_casse_titre(api, make_book):
-    """Recherche partielle insensible à la casse sur le titre"""
-    book = make_book(title="Le Petit Prince")
-    created = api.post("/books", json=book).json()
-    resp = api.get("/books", params={"q": "petit"})
-    assert resp.status_code == 200
-    results = resp.json()
-    assert any(b["id"] == created["id"] for b in results)
+def test_search_by_title_or_author(api, make_book, unique_isbn):
+    """Rechercher par titre ou auteur, insensible à la casse."""
+    token = unique_isbn()
+    book = make_book(title=f"Voyage {token}", author=f"Auteur{token}")
+    by_title = api.get("/books", params={"q": f"VOYAGE {token}"}).json()
+    by_author = api.get("/books", params={"q": f"auteur{token}"}).json()
+    assert [b["id"] for b in by_title] == [book["id"]]
+    assert [b["id"] for b in by_author] == [book["id"]]
+
 
 @pytest.mark.case("TC-REQ-05-05")
-def test_recherche_partielle_insensible_casse_auteur(api, make_book):
-    """Recherche partielle insensible à la casse sur l'auteur"""
-    book = make_book(author="Jules Verne")
-    created = api.post("/books", json=book).json()
-    resp = api.get("/books", params={"q": "VERNE"})
-    assert resp.status_code == 200
-    results = resp.json()
-    assert any(b["id"] == created["id"] for b in results)
-
-@pytest.mark.case("TC-REQ-05-06")
-def test_filtrage_livres_disponibles_seulement(api, make_book, make_member):
-    """Filtrage des livres disponibles uniquement (boundary)"""
-    # livre A avec une copie disponible
-    book_a = make_book(total_copies=1)
-    created_a = api.post("/books", json=book_a).json()
-    # livre B avec une copie mais sera emprunté pour rendre disponible_copies = 0
-    book_b = make_book(total_copies=1)
-    created_b = api.post("/books", json=book_b).json()
-    # créer un membre
-    member = api.post("/members", json=make_member()).json()
-    # créer un prêt pour le livre B afin d'épuiser ses copies
-    loan_payload = {
-        "book_id": created_b["id"],
-        "member_id": member["id"],
-        "borrowed_at": datetime.utcnow().strftime("%Y-%m-%d")
-    }
-    api.post("/loans", json=loan_payload)
-    # requête filtrée
-    resp = api.get("/books", params={"available": "true"})
-    assert resp.status_code == 200
-    results = resp.json()
-    ids = [b["id"] for b in results]
-    assert created_a["id"] in ids
-    assert created_b["id"] not in ids
+def test_filter_available_books(api, make_book, make_member):
+    """Filtrer les livres disponibles."""
+    borrowed = make_book(total_copies=1)
+    free = make_book(total_copies=1)
+    member = make_member()
+    assert api.post("/loans", json={"book_id": borrowed["id"], "member_id": member["id"]}).status_code == 201
+    books = api.get("/books", params={"available": "true"}).json()
+    ids = [b["id"] for b in books]
+    assert borrowed["id"] not in ids
+    assert free["id"] in ids
+    assert all(b["available_copies"] > 0 for b in books)

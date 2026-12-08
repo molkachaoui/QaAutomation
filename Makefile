@@ -2,7 +2,7 @@
 PY ?= python
 BASE_URL ?= http://localhost:5000
 
-.PHONY: install ui api generate export check test test-docker mutation report push demo demo-full clean
+.PHONY: install ui api status analyse generate verify agents-report export check test test-docker mutation report push demo demo-bug demo-full clean
 
 install:            ## installe les dépendances
 	$(PY) -m pip install -r requirements.txt
@@ -13,9 +13,20 @@ ui:                 ## interface web du pipeline sur le port 8000
 api:                ## lance l'API en local sur le port 5000
 	$(PY) -m app
 
-generate:           ## exigences -> cas -> tests via le LLM (ANTHROPIC_API_KEY)
-	$(PY) -m pipeline.generate_cases
-	$(PY) -m pipeline.generate_tests
+status:             ## état de chaque exigence dans le flux des agents
+	$(PY) -m agents status
+
+analyse:            ## Agent Analyste : cas proposés (GROQ_API_KEY ou GEMINI_API_KEY), à valider dans l'interface
+	$(PY) -m agents analyse
+
+generate:           ## Agent Générateur : tests des cas validés dont les tests sont périmés
+	$(PY) -m agents generate
+
+verify:             ## Agent Vérificateur : classe chaque échec (bug de l'application / test incorrect)
+	$(PY) -m agents verify
+
+agents-report:      ## Agent Rapporteur : brouillons des rapports (validation dans l'interface)
+	$(PY) -m agents report
 
 export:             ## export des cas vers Qase (QASE_API_TOKEN)
 	$(PY) -m pipeline.export_cases
@@ -43,6 +54,9 @@ push:               ## publication des résultats dans Qase
 
 demo:               ## démo rapide en une commande
 	$(PY) run_demo.py
+
+demo-bug:           ## démo avec un bug injecté dans l'API, détecté par le Vérificateur
+	$(PY) run_demo.py --demo-bug
 
 demo-full:          ## démo complète : Docker + mutation
 	$(PY) run_demo.py --docker --mutation

@@ -1,33 +1,65 @@
 # Pipeline QA de bout en bout piloté par IA
 
-Projet de synthèse — **Sujet 12**. Le pipeline transforme des exigences rédigées en
-Markdown en cas de test (LLM gratuit : Groq ou Gemini), les exporte vers un outil de gestion de tests (Qase),
-génère des tests automatisés (LLM), les exécute en intégration continue contre une API
-conteneurisée et produit un rapport de synthèse chiffré.
+Projet de synthèse — **Sujet 12**. Une équipe d'**agents IA** (LLM gratuit : Groq ou Gemini)
+transforme des exigences Markdown en cas de test, puis en tests automatisés exécutés en
+intégration continue contre une API conteneurisée, analyse les échecs et rédige les rapports.
+**Un humain valide à deux moments** : les cas de test avant qu'ils partent vers Qase et vers
+la génération des tests, puis les rapports avant leur diffusion. Une **mémoire** conserve les
+cas validés, les décisions humaines et les erreurs de l'IA, et alimente un **RAG**.
 
 ```mermaid
 flowchart LR
-    R[requirements/*.md] --> G1[1. generate_cases] --> C[cases/*.json]
-    C -->|2. export_cases| Q[(Qase<br/>suites + cas)]
-    C --> G3[3. generate_tests] --> T[tests/generated/*.py]
-    G1 -.appel.- LLM
-    G3 -.appel.- LLM
-    subgraph LLM [pipeline/llm.py : couche d'abstraction]
-        direction TB
-        GQ[Groq<br/>Llama 3.3 70B]
-        GM[Gemini<br/>2.5 Flash]
+    R[requirements/*.md] --> AN
+    subgraph AGENTS [Agents IA : agents/]
+        AN[1. Agent Analyste<br/>cas proposés]
+        GE[4. Agent Générateur<br/>tests pytest + auto-correction]
+        VE[6. Agent Vérificateur<br/>bug app ou test faux ?]
+        RA[7. Agent Rapporteur<br/>rapport dev + synthèse QA]
     end
-    T -->|3b. contrôle<br/>compilation + collecte| T
+    AN --> PR[cases/proposed/]
+    PR --> H1{{2. Validation humaine n°1<br/>accepter / modifier / rejeter}}
+    H1 --> C[cases/*.json<br/>cas VALIDÉS]
+    C -->|3. export_cases| Q[(Qase)]
+    C --> GE --> T[tests/generated/*.py]
+    T -->|5. pytest, couverture,<br/>mutmut, CI| E[reports/results.json]
     A[app/ API Flask + SQLite<br/>Docker] --- E
-    T -->|4. pytest| E[reports/results.json<br/>coverage.json]
-    E -->|5. mutmut| M[score de mutation]
-    E --> RP[6. report.py<br/>report.html + metrics.json]
-    M --> RP
-    E -->|7. push_results| Q
-    P[prompts/templates/*.md] -.-> G1
-    P -.-> G3
-    LLM -.journal.-> L[prompts/prompt_log.jsonl]
+    E --> VE --> V[reports/verdicts.json]
+    V --> RA --> D[reports/drafts/]
+    D --> H2{{8. Validation humaine n°2<br/>relire / corriger / approuver}}
+    H2 --> PUB[reports/published/]
+    E -->|9. push_results| Q
+    subgraph MEM [Mémoire : memory/]
+        M1[cas validés]
+        M2[décisions humaines]
+        M3[erreurs de l'IA]
+    end
+    H1 -.-> M1 & M2
+    VE -.-> M3
+    M1 -.RAG.-> AN
+    M2 -.retours.-> AN
+    M3 -.leçons.-> GE
 ```
+
+## Architecture : avant / après
+
+| | Pipeline linéaire (v1, 21/11) | Architecture multi-agents (v2, 08/12) |
+|---|---|---|
+| Génération des cas | `pipeline/generate_cases.py`, un appel LLM par exigence | **Agent Analyste** : même rôle + exemples retrouvés par **RAG** dans les cas déjà validés + motifs des rejets passés |
+| Contrôle des cas | validation de structure JSON uniquement | structure JSON **+ validation humaine n°1** dans l'interface ; seuls les cas validés partent vers Qase |
+| Génération des tests | un appel + une nouvelle tentative si le code ne compile pas | **Agent Générateur** : boucle d'auto-correction (compilation, marqueurs de cas, fixtures, imports, collecte pytest) + **leçons** tirées des erreurs passées |
+| Exécution | pytest, couverture, mutmut, CI | identique : **outil déterministe**, pas d'IA |
+| Analyse des échecs | aucune : un échec = un échec | **Agent Vérificateur** : bug de l'application ou test incorrect, règles puis LLM, arbitrage humain |
+| Rapport | `report.py` (HTML des métriques) | conservé + **Agent Rapporteur** : rapport pour les développeurs et synthèse QA, **validation humaine n°2** |
+| Mémoire | aucune | `memory/` : cas validés, décisions, erreurs de l'IA, ligne de base des tests |
+
+Ce qui ne change pas : l'API sous test, les exigences, `pipeline/llm.py` (Groq / Gemini),
+l'export Qase, la CI, `run_demo.py` utilisable **sans clé**. Les modules v1
+`pipeline/generate_cases.py` et `generate_tests.py` restent disponibles pour comparaison.
+
+Un « agent » est ici un rôle délimité : un prompt versionné, des entrées précises, une sortie
+validée par le code et, pour le Générateur et le Vérificateur, des outils (compilateur, pytest,
+règles). L'orchestration reste écrite en Python (`python -m agents …`) : pas de framework
+d'agents, ce qui rend chaque décision traçable et la démo reproductible.
 
 ## Démarrage rapide (sans clé API)
 
@@ -38,25 +70,69 @@ git clone <url-du-depot> && cd QaMariem
 python -m venv .venv
 # Windows : .venv\Scripts\activate      Linux/macOS : source .venv/bin/activate
 pip install -r requirements.txt
-python run_demo.py
+python run_demo.py              # flux complet sur le jeu validé versionné
+python run_demo.py --demo-bug   # même chose avec un bug injecté dans l'API
+python -m ui                    # interface : http://127.0.0.1:8000
 ```
 
-Le rapport est écrit dans `reports/report.html`. Sans clé API ni jeton Qase, les étapes
-LLM et Qase sont ignorées proprement et le jeu de cas/tests versionné est utilisé.
+Sans clé API ni jeton Qase, les étapes LLM et Qase sont ignorées proprement : le Vérificateur
+utilise ses règles déterministes et le Rapporteur un texte par défaut, chiffres compris.
 
 | Commande | Effet |
 |---|---|
-| `python run_demo.py` | contrôle des tests, exécution + couverture, rapport (~10 s) |
+| `python run_demo.py` | contrôle des tests, exécution + couverture, Vérificateur, rapport HTML, brouillons des rapports (~15 s) |
+| `python run_demo.py --demo-bug` | supprime le plafond de 20 € des pénalités (`QA_DEMO_BUG=fee_cap`) : le Vérificateur doit classer l'échec en « bug de l'application » |
 | `python run_demo.py --mutation` | ajoute le score de mutation (~10 min) |
 | `python run_demo.py --docker` | exécute les tests contre l'API dans Docker |
-| `python run_demo.py --generate` | régénère cas et tests avec le LLM gratuit (clé requise) |
-| `python -m ui` | **interface web du pipeline** sur http://127.0.0.1:8000 |
+| `python run_demo.py --analyse` | Agent Analyste : nouvelles propositions de cas (clé requise), à valider ensuite |
+| `python run_demo.py --generate` | Agent Générateur : tests des exigences validées dont les tests sont périmés (clé requise) |
+| `python -m ui` | **interface web** sur http://127.0.0.1:8000 |
 | `python -m app` | lance l'API seule sur http://localhost:5000 |
 
-Les mêmes étapes existent en cibles `make` (Linux/macOS/WSL) : `make demo`, `make test`,
-`make mutation`, `make report`, `make test-docker`, `make generate`, `make export`.
+Les mêmes étapes existent en cibles `make` (Linux/macOS/WSL) : `make demo`, `make demo-bug`,
+`make status`, `make analyse`, `make generate`, `make verify`, `make agents-report`, `make test`,
+`make mutation`, `make report`, `make test-docker`, `make export`.
 
-## Interface web (tableau de bord)
+## Le flux des agents pas à pas
+
+```bash
+python -m agents status            # où en est chaque exigence, taux d'acceptation, taille de la mémoire
+python -m agents analyse REQ-11    # 1. l'Analyste propose des cas -> cases/proposed/REQ-11.json
+python -m ui                       # 2. page « Validation des cas » : accepter / modifier / rejeter, puis Publier
+python -m pipeline.export_cases    # 3. seuls les cas validés (cases/REQ-11.json) partent vers Qase
+python -m agents generate          # 4. le Générateur écrit les tests des exigences validées périmées
+python -m pytest tests             # 5. exécution (outil déterministe)
+python -m agents verify            # 6. le Vérificateur classe chaque échec
+python -m agents report            # 7. le Rapporteur écrit les brouillons
+python -m ui                       # 8. page « Rapports » : relire, corriger, approuver -> reports/published/
+```
+
+| Agent | Entrées | Sortie | Garde-fous |
+|---|---|---|---|
+| **Analyste** (`agents/analyst.py`, `analyst.v1`) | exigence, contrat d'API, 4 cas validés similaires (RAG BM25), motifs des rejets/modifications passés | `cases/proposed/REQ-XX.json`, chaque cas « en attente » | schéma JSON validé avec nouvelle tentative ; rien n'est publié sans humain |
+| **Générateur** (`agents/test_writer.py`, `test_writer.v1`) | cas validés, contrat, fixtures, leçons de la mémoire | `tests/generated/test_req_xx.py` | jusqu'à 3 itérations : compilation, un marqueur par cas, aucune URL en dur, pas de comparaison du texte des messages d'erreur, imports et fixtures autorisés, `pytest --collect-only`. Il ne corrige jamais un test d'après les résultats de l'application (ce serait masquer un bug) |
+| **Vérificateur** (`agents/verifier.py`, `verifier.v1`) | test en échec, son code, le cas validé, l'exigence | `reports/verdicts.json` | règles d'abord (voir ci-dessous), LLM seulement pour les cas restants, arbitrage humain dans la page « Verdicts » |
+| **Rapporteur** (`agents/reporter.py`, `reporter.v1`) | métriques, verdicts, statistiques de revue et du Générateur | `reports/drafts/` : `rapport_developpeurs.md`, `synthese_qa.md` | tous les chiffres et tableaux sont calculés par le code ; le LLM rédige seulement la synthèse et les recommandations |
+
+Règles déterministes du Vérificateur (sans clé) :
+
+| Situation | Verdict |
+|---|---|
+| erreur Python dans le test (`KeyError`, `TypeError`, fixture inconnue…) | test incorrect (erreur de code) |
+| le code HTTP est bon mais le test compare le texte du message d'erreur (non spécifié, en français) | test incorrect (message inventé) |
+| un test **inchangé** qui réussissait auparavant échoue sur une assertion (empreinte dans `memory/test_baseline.json`) | bug de l'application (régression) |
+| autre | indéterminé : le LLM tranche s'il est configuré, sinon un humain |
+
+Mémoire (`memory/`, versionnée, fichiers JSON Lines lisibles) :
+
+| Fichier | Contenu | Utilisé par |
+|---|---|---|
+| `validated_cases.jsonl` | cas validés (jeu de référence + revues humaines) | RAG de l'Analyste |
+| `decisions.jsonl` | chaque décision humaine : cas accepté / modifié (champs) / rejeté (motif), exigence publiée, verdict arbitré, rapport approuvé (modifié ou non) | métrique d'acceptation, retours à l'Analyste |
+| `ai_errors.jsonl` | erreurs de l'IA détectées par le Vérificateur, avec la leçon à retenir | prompt du Générateur |
+| `test_baseline.json` | empreinte du code de chaque test déjà vu réussir | règle de régression du Vérificateur |
+
+## Interface web
 
 ```bash
 python -m ui          # puis ouvrir http://127.0.0.1:8000
@@ -64,14 +140,17 @@ python -m ui          # puis ouvrir http://127.0.0.1:8000
 
 | Page | Contenu |
 |---|---|
-| Tableau de bord | métriques du dernier rapport, configuration (fournisseur LLM, Qase), lancement de chaque étape ou du pipeline complet, journal d'exécution en direct, historique |
-| Exigences & tests | traçabilité exigence → cas de test (étapes, résultat attendu) → fichier pytest généré → dernier résultat |
-| Journal des prompts | chaque appel LLM (prompt, version, modèle, tokens, durée) avec le détail prompt/réponse |
-| Rapport | le rapport HTML de synthèse |
+| Tableau de bord | métriques, **flux des agents** (où en est chaque étape), lancement des étapes ou du pipeline complet (avec ou sans bug injecté), journal d'exécution en direct |
+| Validation des cas | **validation humaine n°1** : pour chaque exigence, les cas proposés avec les exemples RAG utilisés ; accepter, modifier (titre, type, priorité, étapes, résultat attendu) ou rejeter avec un motif, puis publier |
+| Verdicts | classement de chaque échec par le Vérificateur, justification, reproduction ; **arbitrage humain** des indéterminés (avec leçon pour le Générateur) |
+| Rapports | **validation humaine n°2** : aperçu et texte modifiable des deux rapports, approbation, demande d'une nouvelle version avec consigne ; liste des rapports publiés |
+| Exigences & tests | traçabilité exigence → cas validés → fichier pytest → dernier résultat |
+| Journal des prompts | chaque appel LLM (agent, version du prompt, modèle, tokens, durée) avec le détail |
+| Métriques | le rapport HTML de `pipeline/report.py` |
 
-L'interface ne fait qu'orchestrer les modules `pipeline/` existants (une étape à la fois,
-en sous-processus) : la ligne de commande et la CI restent utilisables sans elle.
-Elle écoute uniquement en local (127.0.0.1) ; le port se change avec `UI_PORT`.
+L'interface orchestre les mêmes modules en sous-processus (une étape à la fois) : la ligne
+de commande et la CI restent utilisables sans elle. Elle écoute uniquement en local
+(127.0.0.1) ; le port se change avec `UI_PORT`.
 
 ## Configuration (fichier `.env` ou variables d'environnement)
 
@@ -90,20 +169,16 @@ Copier `.env.example` en `.env` (jamais versionné) :
 
 ## Partie IA : un LLM gratuit derrière une couche d'abstraction
 
-Le pipeline n'utilise pas d'agent : il appelle un **LLM gratuit** à deux étapes précises,
-et c'est le code Python qui orchestre, valide et journalise.
-
-- **Fournisseurs** : Groq (défaut, modèles open source Llama, offre gratuite) ou Google
-  Gemini (offre gratuite d'AI Studio). Le choix se fait avec `LLM_PROVIDER`, sans toucher au code.
-- **Couche d'abstraction** : `pipeline/llm.py` expose une seule fonction
-  `complete(system, user, json_mode)`. Les étapes 1 et 3 ne connaissent pas le fournisseur ;
-  ajouter un fournisseur (Mistral, Ollama local…) revient à écrire une classe de plus.
-- **Sans SDK propriétaire** : les deux API sont appelées en HTTP avec `requests`.
-- **Contrôles conservés** : validation de la structure JSON des cas (avec nouvelle tentative),
-  contrôle de compilation des tests générés (avec nouvelle tentative), puis collecte pytest.
+- **Fournisseurs** : Groq (défaut, modèles open source, offre gratuite) ou Google Gemini
+  (offre gratuite d'AI Studio). Le choix se fait avec `LLM_PROVIDER`, sans toucher au code.
+- **Couche d'abstraction** : `pipeline/llm.py` expose `complete(system, user, json_mode)`.
+  Les agents ne connaissent pas le fournisseur ; en ajouter un (Mistral, Ollama local…)
+  revient à écrire une classe de plus. Pas de SDK propriétaire : appels HTTP avec `requests`.
+- **Groq** : si le modèle demandé n'existe pas pour la clé, un modèle disponible est choisi
+  automatiquement ; si le mode JSON est refusé, l'appel est refait sans.
 - **Quotas gratuits** : en cas de HTTP 429, l'appel attend puis réessaie automatiquement.
 - **Reproductibilité** : température basse (0,2), prompts versionnés, et chaque appel est
-  journalisé avec le fournisseur, le modèle, la version du prompt et les tokens.
+  journalisé avec l'agent, le fournisseur, le modèle, la version du prompt et les tokens.
 
 ### Obtenir une clé gratuite
 
@@ -111,7 +186,7 @@ et c'est le code Python qui orchestre, valide et journalise.
 - **Gemini** : se connecter avec un compte Google sur https://aistudio.google.com/apikey → *Create API key*.
 
 Coller la clé dans `.env` (`GROQ_API_KEY=...` ou `LLM_PROVIDER=gemini` + `GEMINI_API_KEY=...`),
-puis lancer `python run_demo.py --generate`.
+puis lancer `python -m agents analyse` (ou `python run_demo.py --analyse`).
 
 ## Structure du dépôt
 
@@ -119,19 +194,30 @@ puis lancer `python run_demo.py --generate`.
 app/                 Système sous test : API REST « Bibliothèque » (Flask + SQLite)
   rules.py           règles métier pures (validation, pénalités, limites)
   main.py            13 endpoints HTTP
+  demo_bugs.py       bug injectable pour la démo du Vérificateur (désactivé par défaut)
 requirements/        13 exigences REQ-01 … REQ-13 avec critères d'acceptation
 docs/api.md          contrat d'API injecté dans les prompts
+agents/              architecture multi-agents
+  analyst.py         1. Agent Analyste (RAG sur les cas validés)
+  workflow.py        2. validation humaine n°1 : statuts, publication, métrique d'acceptation
+  test_writer.py     4. Agent Générateur (boucle d'auto-correction)
+  verifier.py        6. Agent Vérificateur (règles + LLM)
+  reporter.py        7. Agent Rapporteur + 8. validation humaine n°2
+  memory.py, rag.py  mémoire (JSON Lines) et recherche BM25 sans dépendance
+  __main__.py        orchestrateur : python -m agents status|analyse|approve|generate|verify|report|seed
+cases/proposed/      propositions de l'Analyste, avec le statut de revue de chaque cas
+cases/REQ-XX.json    cas VALIDÉS uniquement (62 cas de référence relus)
+memory/              mémoire des agents (versionnée)
 prompts/             templates versionnés + journal des appels LLM (voir prompts/README.md)
-cases/               cas de test JSON produits par l'étape 1 (62 cas)
 pipeline/
   llm.py             couche d'abstraction LLM : Groq (défaut) ou Gemini, en HTTP
   common.py          appel LLM journalisé, chargement des templates
-  generate_cases.py  1. exigences -> cas de test (avec validation + nouvelle tentative)
-  export_cases.py    2. cas -> Qase (idempotent : une suite par exigence)
-  generate_tests.py  3. cas -> tests pytest ; --check calcule le taux exécutable
-  report.py          6. rapport HTML, metrics.json, résumé Markdown
-ui/                  interface web du pipeline (Flask) : tableau de bord, traçabilité, journal
-  push_results.py    7. résultats -> run de test Qase
+  export_cases.py    3. cas validés -> Qase (idempotent : une suite par exigence)
+  generate_tests.py  --check : taux de tests exécutables (v1 : génération linéaire)
+  generate_cases.py  v1 : génération linéaire des cas (conservée pour comparaison)
+  report.py          rapport HTML, metrics.json, résumé Markdown
+  push_results.py    9. résultats -> run de test Qase
+ui/                  interface web : tableau de bord, validations humaines, verdicts, rapports
 tests/conftest.py    fixtures (API locale ou BASE_URL), export de reports/results.json
 tests/generated/     tests générés (un fichier par exigence, marqueur @pytest.mark.case)
 .github/workflows/qa.yml   pipeline CI
@@ -156,6 +242,9 @@ Le détail est dans `docs/api.md` et `requirements/`.
 | Score de mutation | mutants tués / mutants générés sur `app/rules.py` et `app/main.py` | mutmut 2 |
 | Exigences validées | exigences dont tous les cas sont réussis | traçabilité |
 | Cas automatisés | cas JSON reliés à au moins un test par `@pytest.mark.case` | traçabilité |
+| **Cas acceptés sans modification** | cas proposés par l'IA acceptés tels quels / cas relus par un humain (dernière décision par cas ; les validations automatiques `approve --all` sont exclues) | `memory/decisions.jsonl` |
+| Classement des échecs | bugs de l'application / tests incorrects générés par l'IA / indéterminés | `reports/verdicts.json` |
+| Itérations du Générateur | nombre moyen de passes d'auto-correction par fichier, fichiers sans problème résiduel | `reports/generator_stats.json` |
 
 Résultats de référence (exécution locale du 21/11/2026, jeu versionné) :
 
@@ -168,6 +257,21 @@ Résultats de référence (exécution locale du 21/11/2026, jeu versionné) :
 | Score de mutation | 84,7 % (344 mutants tués sur 406) |
 | Exigences entièrement validées | 13/13 |
 
+Première génération réelle avec Groq (`openai/gpt-oss-120b`, 08/12/2026, pipeline v1) :
+81 cas proposés pour 13 exigences ; tests générés pour REQ-01 à REQ-06 : **15 échecs sur 74
+tests, tous dus à des tests incorrects** et aucun à un bug de l'application. Rejoués avec le
+Vérificateur (`python -m agents verify --no-llm`), les règles en classent 14 sans LLM :
+9 comparent le texte anglais d'un message d'erreur que l'API renvoie en français, 5 sont des
+erreurs de code (ex. `KeyError: 'id'` après avoir recréé un livre déjà existant). Le dernier
+(utilisation d'un attribut `api.client` inexistant) reste « indéterminé » pour un humain.
+Ces leçons sont dans `memory/ai_errors.jsonl` et sont injectées dans le prompt du Générateur.
+C'est la justification directe des agents Vérificateur et Générateur, et de la validation humaine.
+Les 81 cas Groq sont conservés dans `cases/proposed/` comme propositions à relire.
+
+Démonstration d'un vrai bug : `python run_demo.py --demo-bug` supprime le plafond de 20 € ;
+le test `test_fee_capped_at_20` échoue et le Vérificateur le classe « bug de l'application »
+(régression d'un test inchangé qui réussissait), avec les étapes de reproduction du cas validé.
+
 Analyse des 62 mutants survivants (piste pour le rapport) : la majorité modifie le
 texte des messages d'erreur (`"XX…XX"`), que les tests ne vérifient que partiellement ;
 d'autres sont équivalents (ex. `days_late <= 0` → `< 0` donne la même pénalité nulle)
@@ -179,15 +283,20 @@ du pipeline. Liste complète : `python -m mutmut results` puis `python -m mutmut
 
 `.github/workflows/qa.yml` s'exécute à chaque push / pull request et manuellement :
 
-1. installation, génération LLM facultative (`workflow_dispatch` + secret) ;
-2. export des cas vers Qase si `QASE_API_TOKEN` est défini ;
-3. contrôle des tests générés ;
+1. installation ; Agent Analyste facultatif (`workflow_dispatch`, case « analyse ») : ses
+   propositions sont seulement archivées, la CI ne valide jamais de cas à la place d'un humain ;
+2. export des cas **validés** vers Qase si `QASE_API_TOKEN` est défini ;
+3. Agent Générateur facultatif (case « generate »), puis contrôle des tests générés ;
 4. démarrage de l'API avec Docker Compose, tests de bout en bout contre le conteneur,
    puis tests en processus pour la couverture ;
 5. tests de mutation ;
-6. rapport (publié aussi dans le résumé du job GitHub) ;
-7. publication des résultats dans un run Qase ;
-8. archivage de `reports/` et du journal des prompts comme artefact `rapport-qa`.
+6. Agent Vérificateur (règles, et LLM si une clé est en secret) ;
+7. rapport des métriques (publié aussi dans le résumé du job GitHub), puis brouillons de
+   l'Agent Rapporteur ;
+8. publication des résultats dans un run Qase ;
+9. archivage de `reports/` (dont `verdicts.json` et `drafts/`), `cases/proposed/`, `memory/`
+   et du journal des prompts comme artefact `rapport-qa`. La validation n°2 des rapports se
+   fait ensuite dans l'interface.
 
 Secrets du dépôt : `GROQ_API_KEY` (ou `GEMINI_API_KEY`), `QASE_API_TOKEN`.
 Variables du dépôt : `QASE_PROJECT_CODE`, `LLM_PROVIDER`, `LLM_MODEL` (facultatives).
@@ -199,12 +308,13 @@ Variables du dépôt : `QASE_PROJECT_CODE`, `LLM_PROVIDER`, `LLM_MODEL` (faculta
 - Tests indépendants : chaque test crée ses propres données (ISBN et emails uniques).
 - Prompts versionnés et chaque appel LLM journalisé (modèle, version du template, empreinte, tokens).
 - Le jeu de cas et de tests relu est versionné : la démo ne dépend ni du réseau ni d'une clé.
+- La mémoire des agents est versionnée ; chaque décision humaine y est horodatée.
 
 ## Mettre en place Qase
 
 1. Créer un compte sur https://app.qase.io puis un projet (ex. code `LIB`).
 2. Générer un jeton : *Workspace settings → API tokens*.
 3. Renseigner `QASE_API_TOKEN` et `QASE_PROJECT_CODE` dans `.env` (ou en secret/variable GitHub).
-4. `python -m pipeline.export_cases` crée une suite par exigence et un cas par cas de test ;
+4. `python -m pipeline.export_cases` crée une suite par exigence et un cas par cas de test **validé** ;
    une seconde exécution met à jour les cas existants au lieu de les dupliquer.
 5. Après les tests, `python -m pipeline.push_results` crée un run avec les résultats.

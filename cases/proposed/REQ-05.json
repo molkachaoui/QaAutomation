@@ -1,0 +1,111 @@
+{
+  "requirement_id": "REQ-05",
+  "agent": "generate_cases.v1 (avant architecture agents)",
+  "model": "groq/openai/gpt-oss-120b",
+  "generated_at": "2026-12-08T00:00:00+00:00",
+  "rag_examples": [],
+  "cases": [
+    {
+      "id": "TC-REQ-05-01",
+      "title": "Récupération d'un livre existant par ID",
+      "type": "positive",
+      "priority": "high",
+      "preconditions": "Un livre valide est créé via POST /books et son ID est connu",
+      "steps": [
+        {
+          "action": "GET /books/{id}",
+          "expected": "Statut 200 et corps contenant le livre avec le même ID"
+        }
+      ],
+      "expected_result": "Le livre est retourné avec toutes ses propriétés",
+      "review": {
+        "status": "pending"
+      }
+    },
+    {
+      "id": "TC-REQ-05-02",
+      "title": "Erreur 404 pour un ID de livre inexistant",
+      "type": "negative",
+      "priority": "high",
+      "preconditions": "Aucun livre n'existe avec l'ID 999999",
+      "steps": [
+        {
+          "action": "GET /books/999999",
+          "expected": "Statut 404 et corps {\"error\": \"Book not found\"}"
+        }
+      ],
+      "expected_result": "Le service indique que le livre n'existe pas",
+      "review": {
+        "status": "pending"
+      }
+    },
+    {
+      "id": "TC-REQ-05-03",
+      "title": "Liste des livres triée par ID croissant",
+      "type": "positive",
+      "priority": "medium",
+      "preconditions": "Au moins trois livres sont créés via POST /books (IDs 10, 20, 30)",
+      "steps": [
+        {
+          "action": "GET /books",
+          "expected": "Statut 200 et tableau de livres ordonné par id ascendant"
+        }
+      ],
+      "expected_result": "La réponse contient les livres dans l'ordre 10, 20, 30",
+      "review": {
+        "status": "pending"
+      }
+    },
+    {
+      "id": "TC-REQ-05-04",
+      "title": "Recherche partielle insensible à la casse sur le titre",
+      "type": "positive",
+      "priority": "medium",
+      "preconditions": "Un livre avec le titre \"Le Petit Prince\" est présent",
+      "steps": [
+        {
+          "action": "GET /books?q=petit",
+          "expected": "Statut 200 et le livre \"Le Petit Prince\" présent dans la liste"
+        }
+      ],
+      "expected_result": "Le filtre retourne le livre malgré la casse différente",
+      "review": {
+        "status": "pending"
+      }
+    },
+    {
+      "id": "TC-REQ-05-05",
+      "title": "Recherche partielle insensible à la casse sur l'auteur",
+      "type": "positive",
+      "priority": "medium",
+      "preconditions": "Un livre avec l'auteur \"Jules Verne\" est présent",
+      "steps": [
+        {
+          "action": "GET /books?q=VERNE",
+          "expected": "Statut 200 et le livre de \"Jules Verne\" présent dans la liste"
+        }
+      ],
+      "expected_result": "Le filtre retourne le livre malgré la casse différente",
+      "review": {
+        "status": "pending"
+      }
+    },
+    {
+      "id": "TC-REQ-05-06",
+      "title": "Filtrage des livres disponibles uniquement (boundary)",
+      "type": "boundary",
+      "priority": "low",
+      "preconditions": "Deux livres existent : A avec available_copies=1, B avec available_copies=0",
+      "steps": [
+        {
+          "action": "GET /books?available=true",
+          "expected": "Statut 200 et seul le livre A présent dans la réponse"
+        }
+      ],
+      "expected_result": "La liste ne contient que les livres ayant au moins une copie disponible",
+      "review": {
+        "status": "pending"
+      }
+    }
+  ]
+}

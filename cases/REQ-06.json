@@ -3,91 +3,85 @@
   "cases": [
     {
       "id": "TC-REQ-06-01",
-      "title": "Mise à jour partielle d'un livre existant",
+      "title": "Mise à jour partielle d'un livre",
       "type": "positive",
-      "priority": "medium",
-      "preconditions": "Un livre créé via make_book() et son id stocké dans variable book_id",
+      "priority": "high",
+      "preconditions": "Un livre existe",
       "steps": [
         {
-          "action": "api.put(f\"/books/{book_id}\", json={\"title\": \"Nouveau titre\"})",
-          "expected": "status_code == 200 et le corps contient le livre avec title='Nouveau titre'"
+          "action": "PUT /books/{id} avec title='Nouveau titre'",
+          "expected": "200, titre modifié, autres champs inchangés"
         }
       ],
-      "expected_result": "Le livre est mis à jour partiellement et renvoie 200 avec les champs modifiés"
+      "expected_result": "200"
     },
     {
       "id": "TC-REQ-06-02",
-      "title": "PUT avec corps vide",
+      "title": "Mise à jour sans champ refusée",
       "type": "negative",
       "priority": "medium",
-      "preconditions": "Un livre existant dont l'id est stocké dans book_id",
+      "preconditions": "Un livre existe",
       "steps": [
         {
-          "action": "api.put(f\"/books/{book_id}\", json={})",
-          "expected": "status_code == 400 et le corps contient {'error': ...}"
+          "action": "PUT /books/{id} avec {}",
+          "expected": "400"
         }
       ],
-      "expected_result": "Requête rejetée avec 400 car aucun champ fourni"
+      "expected_result": "400"
     },
     {
       "id": "TC-REQ-06-03",
-      "title": "PUT sur un livre inexistant",
+      "title": "Modifier ou supprimer un livre inexistant",
       "type": "negative",
       "priority": "medium",
-      "preconditions": "Aucun livre avec l'id 999999 n'existe",
+      "preconditions": "Aucune",
       "steps": [
         {
-          "action": "api.put(\"/books/999999\", json={\"title\": \"Titre\"})",
-          "expected": "status_code == 404 et le corps contient {'error': ...}"
+          "action": "PUT /books/999999999",
+          "expected": "404"
+        },
+        {
+          "action": "DELETE /books/999999999",
+          "expected": "404"
         }
       ],
-      "expected_result": "Requête renvoie 404 Not Found"
+      "expected_result": "404"
     },
     {
       "id": "TC-REQ-06-04",
-      "title": "DELETE sur un livre inexistant",
-      "type": "negative",
-      "priority": "medium",
-      "preconditions": "Aucun livre avec l'id 888888 n'existe",
+      "title": "Supprimer un livre sans emprunt en cours",
+      "type": "positive",
+      "priority": "high",
+      "preconditions": "Un livre sans emprunt",
       "steps": [
         {
-          "action": "api.delete(\"/books/888888\")",
-          "expected": "status_code == 404 et le corps contient {'error': ...}"
+          "action": "DELETE /books/{id}",
+          "expected": "204"
+        },
+        {
+          "action": "GET /books/{id}",
+          "expected": "404"
         }
       ],
-      "expected_result": "Requête renvoie 404 Not Found"
+      "expected_result": "Livre supprimé"
     },
     {
       "id": "TC-REQ-06-05",
-      "title": "Suppression d'un livre sans emprunt en cours",
-      "type": "positive",
-      "priority": "medium",
-      "preconditions": "Un livre créé via make_book() dont l'id est stocké dans book_id et aucune emprunt associé",
+      "title": "Supprimer un livre emprunté refusé",
+      "type": "negative",
+      "priority": "high",
+      "preconditions": "Un livre avec un emprunt en cours",
       "steps": [
         {
-          "action": "api.delete(f\"/books/{book_id}\")",
-          "expected": "status_code == 204"
+          "action": "DELETE /books/{id}",
+          "expected": "409"
         },
         {
-          "action": "api.get(f\"/books/{book_id}\")",
-          "expected": "status_code == 404"
+          "action": "GET /books/{id}",
+          "expected": "200"
         }
       ],
-      "expected_result": "Le livre est supprimé (204) et n'est plus récupérable (404)"
-    },
-    {
-      "id": "TC-REQ-06-06",
-      "title": "DELETE d'un livre avec emprunt actif",
-      "type": "negative",
-      "priority": "medium",
-      "preconditions": "Créer un livre (book_id) et un membre (member_id); créer un emprunt actif via api.post('/loans', json={\"book_id\": book_id, \"member_id\": member_id})",
-      "steps": [
-        {
-          "action": "api.delete(f\"/books/{book_id}\")",
-          "expected": "status_code == 409 et le corps contient {'error': ...}"
-        }
-      ],
-      "expected_result": "Suppression bloquée, renvoie 409 Conflict parce qu'un emprunt est en cours"
+      "expected_result": "409, livre conservé"
     }
   ]
 }

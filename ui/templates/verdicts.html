@@ -1,0 +1,41 @@
+{% extends "base.html" %}{% block title %}Verdicts{% endblock %}
+{% block content %}
+<h1>Agent Vérificateur : bug de l'application ou test incorrect ?</h1>
+<p class="sub">Chaque test en échec est classé. Les règles déterministes tranchent d'abord (erreur Python dans le test,
+message d'erreur inventé, régression d'un test qui passait) ; le LLM n'est consulté que pour les cas restants.
+Un humain arbitre les indéterminés. Chaque test incorrect devient une leçon dans la mémoire du Générateur.</p>
+{% if data %}
+<div class="grid tiles">
+  <div class="card tile"><div class="label">Tests exécutés</div><div class="value">{{ data.total_tests }}</div><div class="hint">{{ data.failed_tests }} en échec</div></div>
+  <div class="card tile bad"><div class="label">Bugs de l'application</div><div class="value">{{ data.summary.bug_application }}</div><div class="hint">vers le rapport développeurs</div></div>
+  <div class="card tile warn"><div class="label">Tests incorrects (IA)</div><div class="value">{{ data.summary.test_incorrect }}</div><div class="hint">leçons ajoutées à la mémoire</div></div>
+  <div class="card tile"><div class="label">Indéterminés</div><div class="value">{{ data.summary.indetermine }}</div><div class="hint">à arbitrer ci-dessous</div></div>
+</div>
+<h2>Échecs analysés</h2>
+{% for v in data.verdicts %}
+<div class="card case-review {{ v.verdict }}">
+  <div class="row" style="justify-content:space-between;flex-wrap:wrap">
+    <div><b>{{ v.nodeid.split('::')[-1] }}</b> <span class="muted">{{ v.case }}</span></div>
+    <div><span class="pill {{ {'bug_application':'ko','test_incorrect':'warn','indetermine':'na'}[v.verdict] }}">{{ {'bug_application':"bug de l'application",'test_incorrect':'test incorrect','indetermine':'indéterminé'}[v.verdict] }}</span>
+    <span class="pill na">{{ v.source }} · confiance {{ v.confidence }}</span></div>
+  </div>
+  <p style="margin:8px 0 0">{{ v.justification }}</p>
+  {% if v.lesson %}<p class="muted" style="margin:6px 0 0;font-size:.88rem">Leçon mémorisée : {{ v.lesson }}</p>{% endif %}
+  {% if v.reproduction %}<p class="muted" style="margin:6px 0 0;font-size:.88rem;white-space:pre-line">Reproduction : {{ v.reproduction }}</p>{% endif %}
+  <details class="sub-form"><summary>Voir l'échec</summary><pre class="code" style="max-height:260px">{{ v.failure }}</pre></details>
+  <details class="sub-form" {{ 'open' if v.verdict == 'indetermine' }}><summary>Arbitrer (décision humaine)</summary>
+    <form method="post" action="/verdicts/arbitrer" class="form">
+      <input type="hidden" name="nodeid" value="{{ v.nodeid }}">
+      <div class="row">
+        <label class="inline"><input type="radio" name="verdict" value="bug_application" {{ 'checked' if v.verdict == 'bug_application' }} required> Bug de l'application</label>
+        <label class="inline"><input type="radio" name="verdict" value="test_incorrect" {{ 'checked' if v.verdict == 'test_incorrect' }}> Test incorrect</label>
+      </div>
+      <label>Justification<input type="text" name="justification" placeholder="pourquoi"></label>
+      <label>Leçon pour le Générateur (si test incorrect)<input type="text" name="lesson" value="{{ v.lesson }}"></label>
+      <button class="primary">Enregistrer</button>
+    </form>
+  </details>
+</div>
+{% else %}<div class="empty">Aucun échec : tous les tests passent.</div>{% endfor %}
+{% else %}<div class="empty">Pas encore de verdicts : lancez les tests puis l'étape 6 (Vérificateur) depuis le tableau de bord.</div>{% endif %}
+{% endblock %}

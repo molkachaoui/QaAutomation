@@ -1,0 +1,37 @@
+{% extends "base.html" %}{% block title %}Rapports{% endblock %}
+{% block content %}
+<h1>Validation humaine n°2 : rapports de l'Agent Rapporteur</h1>
+<p class="sub">Deux rapports pour deux publics. Les chiffres sont calculés par le code ; le LLM ne rédige que la synthèse
+et les recommandations. Relisez, corrigez si besoin (ce qui doit apparaître ou non), puis approuvez : seul un rapport
+approuvé est publié dans <code>reports/published/</code>.</p>
+{% if meta %}
+<p class="muted" style="font-size:.88rem">Brouillons du {{ meta.generated_at[:16].replace('T', ' ') }} · rédaction : {{ meta.model }}{% if meta.feedback %} · consigne : « {{ meta.feedback }} »{% endif %}</p>
+{% for key, label in names.items() %}{% set st = meta.reports[key] %}
+<section class="card" style="margin-top:16px">
+  <div class="row" style="justify-content:space-between;flex-wrap:wrap">
+    <h2 style="margin:0">{{ label }}</h2>
+    <span class="pill {{ 'ok' if st.status == 'approuvé' else 'warn' }}">{{ st.status }}{% if st.status == 'approuvé' %}{{ ' (modifié)' if st.modified }} · <a href="/rapports/publies/{{ st.file }}">{{ st.file }}</a>{% endif %}</span>
+  </div>
+  <div class="grid two" style="margin-top:12px">
+    <div><h3 style="margin-top:0">Aperçu</h3><div class="preview">{{ previews[key]|safe }}</div></div>
+    <form method="post" action="/rapports/{{ key }}/approuver" class="form">
+      <h3 style="margin-top:0">Texte à publier (modifiable)</h3>
+      <textarea name="text" rows="22" class="mono">{{ texts[key] }}</textarea>
+      <button class="primary">Approuver et publier</button>
+    </form>
+  </div>
+</section>
+{% endfor %}
+<section class="card" style="margin-top:16px">
+  <h2 style="margin-top:0">Demander une nouvelle version à l'Agent Rapporteur</h2>
+  <form method="post" action="/rapports/modifier" class="form">
+    <label>Consigne (enregistrée dans la mémoire des décisions)
+      <input type="text" name="feedback" placeholder="ex. plus court pour les développeurs, mettre en avant les erreurs de l'IA" required></label>
+    <button {{ 'disabled title="clé LLM absente : le texte par défaut serait identique"' if not cfg.key }}>Régénérer les brouillons</button>
+  </form>
+</section>
+{% else %}<div class="empty">Pas encore de brouillon : lancez l'étape 7b (Rapporteur) ou le pipeline complet depuis le tableau de bord.</div>{% endif %}
+<h2>Rapports publiés</h2>
+{% if published %}<div class="card"><ul class="plain">{% for p in published %}<li><a href="/rapports/publies/{{ p }}">{{ p }}</a></li>{% endfor %}</ul></div>
+{% else %}<div class="empty">Aucun rapport approuvé pour l'instant.</div>{% endif %}
+{% endblock %}

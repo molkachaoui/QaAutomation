@@ -9,6 +9,9 @@ Prompts donnés à l'assistant IA (Claude) pendant la construction du projet.
 | 2 | 2026-11-21 | Construction | « Je vais créer un dossier, voici le chemin. Tu peux commencer le code. » | Squelette complet du dépôt (app, exigences, pipeline, CI, Docker, README) |
 | 3 | 2026-11-21 | Jeu de référence | Application manuelle des templates `generate_cases.v1` puis `generate_tests.v1` aux 13 exigences, par l'assistant, puis relecture et exécution | 62 cas de test, 13 fichiers pytest, 100 % exécutables et réussis |
 | 4 | 2026-12-03 | Fournisseur LLM | « Je ne veux pas de code Anthropic ; on doit utiliser une clé API gratuite comme Groq ou Gemini. » | Couche d'abstraction `pipeline/llm.py` (Groq par défaut, Gemini en option), appels HTTP sans SDK propriétaire, contrôle de compilation avec nouvelle tentative |
+| 5 | 2026-12-03 | Robustesse Groq | Sortie collée de la première génération (HTTP 404 `model_not_found`, puis plantage sur REQ-11) | Choix automatique d'un modèle Groq disponible, nouvelle tentative sans mode JSON, une exigence en échec n'arrête plus les autres |
+| 6 | 2026-12-03 | Interface | « Tout d'abord je pense qu'on doit construire une interface. » (choix : tableau de bord du pipeline) | `ui/` : tableau de bord, traçabilité, journal des prompts ; première génération réelle Groq (`openai/gpt-oss-120b`) : 81 cas, tests REQ-01 à REQ-06, 15 échecs sur 74, tous des tests incorrects |
+| 7 | 2026-12-08 | Architecture | « L'agent analyste comprend le système et lit les exigences pour donner des cas de test ; un humain dans la boucle valide les cas ; un agent génère le code des tests ; un outil exécute ; un agent vérificateur vérifie les résultats ; un agent rapporteur écrit un rapport détaillé, avec validation humaine et le choix du public (développeurs ou testeur) ; mémoire et RAG pour les cas et scénarios similaires. » puis « Est-ce que tu valides cette architecture ? Quelle est l'architecture existante ? » puis « Oui, on part avec cette architecture. » | Architecture multi-agents (`agents/`) : Analyste avec RAG, validation humaine n°1, Générateur auto-correcteur, exécution inchangée, Vérificateur (règles + LLM), Rapporteur à deux publics, validation humaine n°2, mémoire ; métrique « cas acceptés sans modification » ; 4 nouveaux templates `*.v1` |
 
 ## Observations à reporter dans le rapport
 
@@ -18,3 +21,9 @@ Prompts donnés à l'assistant IA (Claude) pendant la construction du projet.
   prompts : sans eux, les tests générés inventent des URL ou des champs.
 - La validation de structure (`validate_cases`) avec nouvelle tentative corrige les
   réponses JSON mal formées sans intervention humaine.
+- Première exécution réelle (Groq, pipeline v1) : les 15 échecs sur 74 tests venaient des
+  tests générés, pas de l'application (9 messages d'erreur inventés en anglais, 5 erreurs de
+  code, 1 attribut inexistant). Sans analyse des échecs, on aurait conclu à 15 bugs : c'est ce
+  qui a motivé l'Agent Vérificateur et la mémoire des erreurs de l'IA.
+- La validation humaine des cas sert aussi de mesure : le taux de cas acceptés sans
+  modification indique la confiance qu'on peut accorder à l'Analyste, exigence par exigence.

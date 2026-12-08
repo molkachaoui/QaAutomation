@@ -7,7 +7,7 @@
 {%- endmacro %}
 {% block content %}
 <h1>Tableau de bord</h1>
-<p class="sub">Exigences → cas de test (LLM) → Qase → tests automatisés → exécution → rapport.
+<p class="sub">Architecture multi-agents avec humain dans la boucle : Analyste → validation humaine → Qase → Générateur → exécution → Vérificateur → Rapporteur → validation humaine.
 {% if metrics %}Dernier rapport : {{ metrics.generated_at.replace('T', ' ') }}, commit <code>{{ metrics.commit }}</code>.{% else %}Aucun rapport : lancez le pipeline.{% endif %}</p>
 
 <div class="grid tiles" id="tiles">
@@ -17,28 +17,42 @@
   {{ tile('Couverture de code', metrics.code_coverage, 'branches : ' ~ ('n/d' if metrics.branch_coverage is none else metrics.branch_coverage ~ ' %')) }}
   {{ tile('Score de mutation', metrics.mutation_score, (metrics.mutation.killed ~ ' / ' ~ metrics.mutation.total ~ ' mutants tués') if metrics.mutation else 'non calculé') }}
   {{ tile('Exigences validées', metrics.requirement_coverage, metrics.requirements ~ ' exigences, ' ~ metrics.cases ~ ' cas') }}
+  {{ tile('Cas IA acceptés sans modification', flow.review.acceptance_rate, flow.review.reviewed ~ ' cas relus par un humain') }}
 {% else %}<div class="empty">Les métriques apparaîtront après la première exécution.</div>{% endif %}
 </div>
+
+<h2>Flux des agents</h2>
+<div class="flow">
+  <a class="node" href="/validation"><b>1. Agent Analyste</b>exigences → cas proposés, avec RAG sur {{ flow.memory.cases }} cas validés</a>
+  <a class="node human" href="/validation"><b>2. Validation humaine n°1</b><span class="n">{{ flow.pending_cases }}</span> cas en attente ({{ flow.to_review }} exigence(s)){% if flow.ready %} · {{ flow.ready }} prête(s) à publier{% endif %}</a>
+  <div class="node tool"><b>3. Export Qase</b>{{ flow.validated }} cas validés uniquement</div>
+  <a class="node" href="/exigences"><b>4. Agent Générateur</b>tests pytest auto-corrigés ; {{ flow.stale_tests }} exigence(s) à (re)générer</a>
+  <div class="node tool"><b>5. Exécution</b>pytest, couverture, mutation, CI</div>
+  <a class="node" href="/verdicts"><b>6. Agent Vérificateur</b>{% if flow.verdicts %}{{ flow.verdicts.bug_application }} bug(s) app · {{ flow.verdicts.test_incorrect }} test(s) IA faux · {{ flow.verdicts.indetermine }} à arbitrer{% else %}pas encore lancé{% endif %}</a>
+  <a class="node" href="/rapports"><b>7. Agent Rapporteur</b>{% if flow.reports %}brouillons du {{ flow.reports.generated_at[:16].replace('T', ' ') }}{% else %}pas encore lancé{% endif %}</a>
+  <a class="node human" href="/rapports"><b>8. Validation humaine n°2</b>{% if flow.reports %}{% for k, r in flow.reports.reports.items() %}{{ 'développeurs' if k == 'rapport_developpeurs' else 'QA' }} : {{ r.status }}{{ ' · ' if not loop.last }}{% endfor %}{% else %}—{% endif %}</a>
+</div>
+<p class="muted" style="font-size:.84rem">Mémoire : {{ flow.memory.cases }} cas validés · {{ flow.memory.errors }} erreurs de l'IA mémorisées · {{ flow.memory.decisions }} décisions humaines.</p>
 
 <div class="grid two" style="margin-top:22px">
 <section>
   <h2>Lancer une étape</h2>
   <div class="card">
     <div class="steps">
-      <div class="step big"><div><b>Pipeline complet</b><div class="muted" style="font-size:.85rem">tests, couverture, rapport (≈ 10 s)</div></div>
+      <div class="step big"><div><b>Pipeline complet</b><div class="muted" style="font-size:.85rem">tests, couverture, Vérificateur, rapports (≈ 15 s, sans clé)</div></div>
         <button class="primary run" data-step="demo">Lancer</button></div>
-      <div class="step big"><div><b>Pipeline complet + génération LLM</b><div class="muted" style="font-size:.85rem">régénère cas et tests ({{ cfg.provider }}), quelques minutes</div></div>
-        <button class="run" data-step="demo_generate" {{ 'disabled title="clé LLM absente"' if not cfg.key }}>Lancer</button></div>
+      <div class="step big"><div><b>Pipeline complet avec un bug injecté</b><div class="muted" style="font-size:.85rem">plafond de pénalité supprimé : le Vérificateur doit le classer « bug de l'application »</div></div>
+        <button class="run" data-step="demo_bug">Lancer</button></div>
     </div>
     <h3>Étape par étape</h3>
     <div class="row" style="margin-bottom:10px">
-      <input type="text" id="reqs" placeholder="Exigences ciblées pour la génération (ex. REQ-11 REQ-12), vide = toutes">
+      <input type="text" id="reqs" placeholder="Exigences ciblées par l'Analyste / le Générateur (ex. REQ-11 REQ-12), vide = toutes">
     </div>
     <div class="steps">
-    {% for key, s in steps.items() if key not in ('demo', 'demo_generate') %}
+    {% for key, s in steps.items() if key not in ('demo', 'demo_bug') %}
       <div class="step"><span>{{ s[0] }}</span>
         <button class="run" data-step="{{ key }}"
-          {{ 'disabled title="clé LLM absente"' if key in ('generate_cases','generate_tests') and not cfg.key }}
+          {{ 'disabled title="clé LLM absente"' if key in ('analyse','generate') and not cfg.key }}
           {{ 'disabled title="Qase non configuré"' if key in ('export_cases','push_results') and not qase }}>Lancer</button></div>
     {% endfor %}
     </div>

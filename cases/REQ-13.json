@@ -3,73 +3,63 @@
   "cases": [
     {
       "id": "TC-REQ-13-01",
-      "title": "Récupérer tous les emprunts d'un membre existant",
+      "title": "Historique complet des emprunts",
       "type": "positive",
-      "priority": "low",
-      "preconditions": "Créer un membre via make_member(); créer deux prêts (un retourné, un actif) pour ce membre via POST /loans",
+      "priority": "medium",
+      "preconditions": "Membre avec 1 emprunt retourné et 1 actif",
       "steps": [
         {
-          "action": "GET /members/{member_id}/loans",
-          "expected": "200 OK avec une liste contenant les deux prêts, triés par id ascendant"
+          "action": "GET /members/{id}/loans",
+          "expected": "200, 2 emprunts triés par id"
         }
       ],
-      "expected_result": "La réponse contient tous les emprunts du membre, actifs et retournés, ordonnés par id"
+      "expected_result": "Historique complet"
     },
     {
       "id": "TC-REQ-13-02",
-      "title": "Filtrer uniquement les emprunts actifs d'un membre",
+      "title": "Historique filtré sur les emprunts actifs",
       "type": "positive",
-      "priority": "low",
-      "preconditions": "Créer un membre; créer trois prêts pour ce membre dont deux actifs (returned_at null) et un retourné",
+      "priority": "medium",
+      "preconditions": "Membre avec 1 emprunt retourné et 1 actif",
       "steps": [
         {
-          "action": "GET /members/{member_id}/loans?active=true",
-          "expected": "200 OK avec une liste contenant exactement les deux prêts actifs, triés par id"
+          "action": "GET /members/{id}/loans?active=true",
+          "expected": "200, 1 seul emprunt, returned_at=null"
         }
       ],
-      "expected_result": "La réponse ne renvoie que les emprunts non retournés du membre"
+      "expected_result": "Filtre actif"
     },
     {
       "id": "TC-REQ-13-03",
-      "title": "Membre inexistant retourne 404",
+      "title": "Historique d'un membre inexistant",
       "type": "negative",
       "priority": "low",
-      "preconditions": "Aucun membre avec l'ID 999999 n'existe",
+      "preconditions": "Aucune",
       "steps": [
         {
-          "action": "GET /members/999999/loans",
-          "expected": "404 Not Found avec corps {\"error\": \"Member not found\"}"
+          "action": "GET /members/999999999/loans",
+          "expected": "404"
         }
       ],
-      "expected_result": "Le serveur répond 404 pour un ID de membre inconnu"
+      "expected_result": "404"
     },
     {
       "id": "TC-REQ-13-04",
-      "title": "Récupérer un emprunt existant par son ID",
+      "title": "Consulter un emprunt",
       "type": "positive",
       "priority": "low",
-      "preconditions": "Créer un membre; créer un prêt via POST /loans et récupérer son id",
+      "preconditions": "Un emprunt existe",
       "steps": [
         {
-          "action": "GET /loans/{loan_id}",
-          "expected": "200 OK avec le JSON complet de l'emprunt correspondant"
-        }
-      ],
-      "expected_result": "L'emprunt demandé est retourné avec toutes ses propriétés"
-    },
-    {
-      "id": "TC-REQ-13-05",
-      "title": "Emprunt inexistant retourne 404",
-      "type": "negative",
-      "priority": "low",
-      "preconditions": "Aucun emprunt avec l'ID 888888 n'existe",
-      "steps": [
+          "action": "GET /loans/{id}",
+          "expected": "200"
+        },
         {
-          "action": "GET /loans/888888",
-          "expected": "404 Not Found avec corps {\"error\": \"Loan not found\"}"
+          "action": "GET /loans/999999999",
+          "expected": "404"
         }
       ],
-      "expected_result": "Le serveur répond 404 pour un ID d'emprunt inconnu"
+      "expected_result": "200 puis 404"
     }
   ]
 }

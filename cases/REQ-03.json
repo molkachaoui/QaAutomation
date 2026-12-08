@@ -3,101 +3,95 @@
   "cases": [
     {
       "id": "TC-REQ-03-01",
-      "title": "Création d'un livre avec un ISBN valide de 13 chiffres",
+      "title": "ISBN de 13 chiffres accepté",
       "type": "positive",
       "priority": "high",
-      "preconditions": "Aucun livre existant avec cet ISBN",
+      "preconditions": "Aucune",
       "steps": [
         {
-          "action": "POST /books avec json {\"isbn\": \"1234567890123\", \"title\": \"Titre\", \"author\": \"Auteur\", \"total_copies\": 5}",
-          "expected": "Réponse 201 et corps contenant le livre créé avec le même ISBN"
+          "action": "POST /books avec un ISBN de 13 chiffres",
+          "expected": "201"
         }
       ],
-      "expected_result": "Le livre est créé avec succès, l'ISBN est accepté"
+      "expected_result": "Livre créé"
     },
     {
       "id": "TC-REQ-03-02",
-      "title": "ISBN de 12 chiffres doit être rejeté",
-      "type": "negative",
+      "title": "ISBN de 12 ou 14 chiffres refusé",
+      "type": "boundary",
       "priority": "high",
-      "preconditions": "Aucun livre existant avec cet ISBN",
+      "preconditions": "Aucune",
       "steps": [
         {
-          "action": "POST /books avec json {\"isbn\": \"123456789012\", \"title\": \"Titre\", \"author\": \"Auteur\", \"total_copies\": 5}",
-          "expected": "Réponse 400 et corps {\"error\": \"ISBN must be a 13‑digit string\"}"
+          "action": "POST /books avec un ISBN de 12 chiffres",
+          "expected": "400"
+        },
+        {
+          "action": "POST /books avec un ISBN de 14 chiffres",
+          "expected": "400"
         }
       ],
-      "expected_result": "Le serveur renvoie une erreur 400 pour un ISBN trop court"
+      "expected_result": "400"
     },
     {
       "id": "TC-REQ-03-03",
-      "title": "ISBN de 14 chiffres doit être rejeté",
+      "title": "ISBN contenant des lettres ou tirets refusé",
       "type": "negative",
-      "priority": "high",
-      "preconditions": "Aucun livre existant avec cet ISBN",
+      "priority": "medium",
+      "preconditions": "Aucune",
       "steps": [
         {
-          "action": "POST /books avec json {\"isbn\": \"12345678901234\", \"title\": \"Titre\", \"author\": \"Auteur\", \"total_copies\": 5}",
-          "expected": "Réponse 400 et corps {\"error\": \"ISBN must be a 13‑digit string\"}"
+          "action": "POST /books avec isbn='978-2-07-04'",
+          "expected": "400"
+        },
+        {
+          "action": "POST /books avec isbn='97820704085AB'",
+          "expected": "400"
         }
       ],
-      "expected_result": "Le serveur renvoie une erreur 400 pour un ISBN trop long"
+      "expected_result": "400"
     },
     {
       "id": "TC-REQ-03-04",
-      "title": "ISBN contenant des lettres doit être rejeté",
+      "title": "ISBN fourni comme nombre JSON refusé",
       "type": "negative",
-      "priority": "high",
-      "preconditions": "Aucun livre existant avec cet ISBN",
+      "priority": "low",
+      "preconditions": "Aucune",
       "steps": [
         {
-          "action": "POST /books avec json {\"isbn\": \"12345ABC9012\", \"title\": \"Titre\", \"author\": \"Auteur\", \"total_copies\": 5}",
-          "expected": "Réponse 400 et corps {\"error\": \"ISBN must be a 13‑digit string\"}"
+          "action": "POST /books avec isbn=9782070408504 (nombre)",
+          "expected": "400"
         }
       ],
-      "expected_result": "Le serveur renvoie une erreur 400 pour un ISBN contenant des caractères non numériques"
+      "expected_result": "400"
     },
     {
       "id": "TC-REQ-03-05",
-      "title": "Création d'un livre avec un ISBN déjà utilisé doit renvoyer 409",
+      "title": "ISBN dupliqué à la création",
       "type": "negative",
       "priority": "high",
-      "preconditions": "Un livre existant avec ISBN \"9876543210123\" créé via make_book()",
+      "preconditions": "Un livre existe avec l'ISBN X",
       "steps": [
         {
-          "action": "POST /books avec json {\"isbn\": \"9876543210123\", \"title\": \"Nouveau titre\", \"author\": \"Nouvel auteur\", \"total_copies\": 3}",
-          "expected": "Réponse 409 et corps {\"error\": \"ISBN already exists\"}"
+          "action": "POST /books avec l'ISBN X",
+          "expected": "409"
         }
       ],
-      "expected_result": "Le serveur empêche la duplication d'ISBN et renvoie 409"
+      "expected_result": "409 Conflit"
     },
     {
       "id": "TC-REQ-03-06",
-      "title": "Mise à jour d'un livre avec l'ISBN d'un autre livre doit renvoyer 409",
+      "title": "ISBN dupliqué à la modification",
       "type": "negative",
-      "priority": "high",
-      "preconditions": "Deux livres existants : A avec ISBN \"1111111111111\" et B avec ISBN \"2222222222222\" créés via make_book()",
+      "priority": "medium",
+      "preconditions": "Deux livres A et B existent",
       "steps": [
         {
-          "action": "PUT /books/{id_A} avec json {\"isbn\": \"2222222222222\"}",
-          "expected": "Réponse 409 et corps {\"error\": \"ISBN already exists\"}"
+          "action": "PUT /books/{B} avec l'ISBN de A",
+          "expected": "409"
         }
       ],
-      "expected_result": "Le serveur empêche le changement d'ISBN vers un ISBN déjà présent et renvoie 409"
-    },
-    {
-      "id": "TC-REQ-03-07",
-      "title": "ISBN composé uniquement de zéros (13 chiffres) est accepté (valeur limite)",
-      "type": "boundary",
-      "priority": "high",
-      "preconditions": "Aucun livre existant avec cet ISBN",
-      "steps": [
-        {
-          "action": "POST /books avec json {\"isbn\": \"0000000000000\", \"title\": \"Zéro\", \"author\": \"Auteur\", \"total_copies\": 1}",
-          "expected": "Réponse 201 et corps contenant le livre avec ISBN \"0000000000000\""
-        }
-      ],
-      "expected_result": "Le serveur accepte un ISBN valide même s'il ne contient que des zéros"
+      "expected_result": "409 Conflit"
     }
   ]
 }

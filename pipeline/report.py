@@ -5,6 +5,9 @@ Entrées (toutes facultatives sauf results.json) :
 - reports/coverage.json         (pytest --cov-report=json:reports/coverage.json)
 - .mutmut-cache                 (base SQLite de mutmut 2)
 - reports/generation_stats.json (python -m pipeline.generate_tests --check)
+- reports/verdicts.json         (Agent Vérificateur : bugs de l'application / tests incorrects)
+- reports/generator_stats.json  (Agent Générateur : itérations d'auto-correction)
+- memory/decisions.jsonl        (validation humaine n°1 : taux de cas acceptés sans modification)
 - cases/*.json, requirements/*.md, prompts/prompt_log.jsonl
 """
 import html
@@ -69,6 +72,22 @@ def prompt_stats():
     }
 
 
+def agent_stats():
+    """Indicateurs de l'architecture multi-agents (facultatifs : absents avant le premier passage)."""
+    from agents import memory, workflow  # import local : pipeline/ reste utilisable seul
+    verdicts = _load(REPORTS_DIR / "verdicts.json", {})
+    gen = _load(REPORTS_DIR / "generator_stats.json", {})
+    iterations = [g["iterations"] for g in gen.values()]
+    return {
+        "review": workflow.acceptance_stats(),
+        "verifier": verdicts.get("summary"),
+        "generator": ({"files": len(iterations), "mean_iterations": round(sum(iterations) / len(iterations), 2),
+                       "clean_files": sum(g["clean"] for g in gen.values())} if iterations else None),
+        "memory": {"validated_cases": len(memory.validated_cases()), "ai_errors": len(memory.ai_errors()),
+                   "decisions": len(memory.decisions())},
+    }
+
+
 def _llm_config():
     """Fournisseur/modèle configurés (couche d'abstraction pipeline/llm.py)."""
     try:
@@ -128,6 +147,7 @@ def build():
         requirements.append({"id": req_id, "title": title, "cases": cases,
                              "passed": passed, "covered": passed == len(cases)})
 
+    agents = agent_stats()
     metrics = {
         "generated_at": datetime.now().isoformat(timespec="seconds"),
         "commit": git_commit(),
@@ -152,6 +172,8 @@ def build():
         "cases": all_cases,
         "llm": prompt_stats(),
         "llm_config": _llm_config(),
+        "acceptance_rate": agents["review"]["acceptance_rate"],
+        **agents,
     }
     REPORTS_DIR.mkdir(exist_ok=True)
     (REPORTS_DIR / "metrics.json").write_text(json.dumps(metrics, ensure_ascii=False, indent=2),
@@ -176,7 +198,12 @@ def render_markdown(m):
         ("Score de mutation", _fmt(m["mutation_score"])),
         ("Exigences entièrement validées", _fmt(m["requirement_coverage"])),
         ("Cas de test automatisés", _fmt(m["case_automation_rate"])),
+        ("Cas proposés par l'IA acceptés sans modification", _fmt(m["acceptance_rate"])),
     ]
+    if m.get("verifier"):
+        v = m["verifier"]
+        rows.append(("Échecs : bugs de l'application / tests IA incorrects / indéterminés",
+                     f"{v['bug_application']} / {v['test_incorrect']} / {v['indetermine']}"))
     lines = ["## Rapport du pipeline QA", "",
              f"Commit `{m['commit']}` · cible `{m['target']}` · "
              f"{m['tests_passed']}/{m['tests_total']} tests réussis", "",
@@ -201,6 +228,9 @@ def render_html(m, requirements, tests):
          (f"{m['mutation']['killed'] + m['mutation']['timeout']} / {m['mutation']['total']} mutants tués"
           if m["mutation"] else "mutmut non exécuté")),
         ("Exigences validées", m["requirement_coverage"], f"{m['requirements']} exigences, {m['cases']} cas"),
+        ("Cas IA acceptés sans modification", m["acceptance_rate"],
+         f"{m['review']['accepted']} acceptés, {m['review']['modified']} modifiés, "
+         f"{m['review']['rejected']} rejetés" if m["review"]["reviewed"] else "aucune revue humaine encore"),
     ]
     tiles_html = "".join(
         f'<div class="tile {_tone(v)}"><div class="label">{esc(t)}</div>'
@@ -228,6 +258,9 @@ def render_html(m, requirements, tests):
 
     llm = m["llm"]
     mut = m["mutation"] or {}
+    ver = m.get("verifier") or {}
+    gen = m.get("generator") or {}
+    mem = m["memory"]
     return f"""<!doctype html>
 <html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -290,6 +323,15 @@ généré le {esc(m['generated_at'])}</div>
 <tr><td>Tokens entrée / sortie</td><td>{llm['input_tokens']} / {llm['output_tokens']}</td></tr>
 <tr><td>Fournisseur</td><td>{esc(', '.join(llm['providers']) or 'n/d')}</td></tr>
 <tr><td>Modèles</td><td>{esc(', '.join(llm['models']) or 'n/d')}</td></tr></table></div>
+<div class="card"><b>Agent Vérificateur (échecs)</b><table>
+<tr><td>Bugs de l'application</td><td>{ver.get('bug_application', 'n/d')}</td></tr>
+<tr><td>Tests incorrects (erreur de l'IA)</td><td>{ver.get('test_incorrect', 'n/d')}</td></tr>
+<tr><td>Indéterminés (décision humaine)</td><td>{ver.get('indetermine', 'n/d')}</td></tr></table></div>
+<div class="card"><b>Agent Générateur et mémoire</b><table>
+<tr><td>Itérations d'auto-correction (moyenne)</td><td>{gen.get('mean_iterations', 'n/d')}</td></tr>
+<tr><td>Fichiers sans problème résiduel</td><td>{f"{gen['clean_files']}/{gen['files']}" if gen else 'n/d'}</td></tr>
+<tr><td>Cas validés en mémoire (RAG)</td><td>{mem['validated_cases']}</td></tr>
+<tr><td>Erreurs de l'IA mémorisées</td><td>{mem['ai_errors']}</td></tr></table></div>
 </div>
 </main></body></html>
 """

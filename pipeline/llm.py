@@ -186,6 +186,14 @@ def missing_key_message():
     return f"{p.key_env} absente (LLM_PROVIDER={p.name})"
 
 
+def current_model():
+    """« fournisseur/modèle » réellement utilisé (après remplacement automatique éventuel)."""
+    p = provider()
+    model = os.environ.get("LLM_MODEL") or p.default_model
+    model = getattr(p, "_resolved", {}).get(model, model)
+    return f"{p.name}/{model}"
+
+
 def complete(system, user, json_mode=False):
     p = provider()
     model = os.environ.get("LLM_MODEL") or p.default_model

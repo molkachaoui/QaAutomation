@@ -6,8 +6,12 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
-      regenerate:
-        description: "Régénérer cas et tests via le LLM (secret GROQ_API_KEY ou GEMINI_API_KEY requis)"
+      analyse:
+        description: "Agent Analyste : proposer des cas (archivés pour la validation humaine, jamais publiés automatiquement ; secret GROQ_API_KEY ou GEMINI_API_KEY)"
+        type: boolean
+        default: false
+      generate:
+        description: "Agent Générateur : régénérer les tests des exigences validées dont les tests sont périmés"
         type: boolean
         default: false
       mutation:
@@ -44,29 +48,31 @@ jobs:
       - name: Installer les dépendances
         run: pip install -r requirements.txt
 
-      - name: "1+3. Génération LLM (optionnelle)"
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.regenerate }}
-        run: |
-          python -m pipeline.generate_cases
-          python -m pipeline.generate_tests
+      - name: "1. Agent Analyste (optionnel) : cas proposés, à valider par un humain"
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.analyse }}
+        run: python -m agents analyse
 
-      - name: "2. Export des cas vers Qase"
+      - name: "3. Export des cas VALIDÉS vers Qase"
         run: python -m pipeline.export_cases
 
-      - name: "3b. Contrôle des tests générés (taux exécutable)"
+      - name: "4. Agent Générateur (optionnel) : tests des cas validés"
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.generate }}
+        run: python -m agents generate
+
+      - name: "4b. Contrôle des tests générés (taux exécutable)"
         run: python -m pipeline.generate_tests --check
 
-      - name: "4a. Démarrer l'API (Docker)"
+      - name: "5a. Démarrer l'API (Docker)"
         run: |
           docker compose up -d --build
           python -c "from run_demo import wait_health; wait_health('${BASE_URL}')"
 
-      - name: "4b. Tests de bout en bout contre le conteneur"
+      - name: "5b. Tests de bout en bout contre le conteneur"
         id: e2e
         continue-on-error: true
         run: python -m pytest tests -q --junitxml=reports/junit.xml
 
-      - name: "4c. Tests en processus + couverture"
+      - name: "5c. Tests en processus + couverture"
         continue-on-error: true
         env:
           BASE_URL: ""
@@ -76,7 +82,7 @@ jobs:
           --cov-report=json:reports/coverage.json --cov-report=xml:reports/coverage.xml
           --cov-report=term
 
-      - name: "5. Tests de mutation (mutmut)"
+      - name: "5d. Tests de mutation (mutmut)"
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.mutation }}
         continue-on-error: true
         env:
@@ -85,13 +91,21 @@ jobs:
           python -m mutmut run --no-progress || true
           python -m mutmut results > reports/mutmut-results.txt || true
 
-      - name: "6. Rapport"
+      - name: "6. Agent Vérificateur : bug de l'application ou test incorrect ?"
+        if: always()
+        run: python -m agents verify
+
+      - name: "7a. Rapport des métriques"
         if: always()
         run: |
           python -m pipeline.report
           cat reports/summary.md >> "$GITHUB_STEP_SUMMARY"
 
-      - name: "7. Publier les résultats dans Qase"
+      - name: "7b. Agent Rapporteur : brouillons (validation humaine n°2 hors CI)"
+        if: always()
+        run: python -m agents report
+
+      - name: "9. Publier les résultats dans Qase"
         if: always()
         run: python -m pipeline.push_results
 
@@ -106,6 +120,8 @@ jobs:
           name: rapport-qa
           path: |
             reports/
+            cases/proposed/
+            memory/
             prompts/log/
             prompts/prompt_log.jsonl
           if-no-files-found: warn

@@ -2,23 +2,29 @@
 
     python -m ui        -> http://127.0.0.1:8000
 
-Pages : tableau de bord (métriques + lancement des étapes avec journal en direct),
-exigences → cas → tests (traçabilité), journal des prompts LLM, rapport HTML.
+Pages : tableau de bord (flux des agents, métriques, lancement des étapes avec journal en direct),
+validation humaine n°1 des cas proposés par l'Agent Analyste, verdicts de l'Agent Vérificateur
+(avec arbitrage humain), validation humaine n°2 des rapports de l'Agent Rapporteur,
+exigences → cas → tests (traçabilité), journal des prompts LLM, rapport HTML des métriques.
 """
 import html
 import json
 import os
 import re
 
-from flask import Flask, abort, jsonify, render_template, request, send_file
+from flask import Flask, abort, jsonify, redirect, render_template, request, send_file, url_for
 
 from pipeline import llm
 from pipeline.common import CASES_DIR, LOG_DIR, PROMPT_LOG, REPORTS_DIR, REQ_DIR, TESTS_DIR, load_dotenv
+
+from agents import memory, reporter, workflow
 
 from .runner import RUNNER, STEPS
 
 REQ_ID = re.compile(r"^REQ-\d{2}$")
 LOG_NAME = re.compile(r"^[\w.-]+\.json$")
+CASE_ID = re.compile(r"^TC-REQ-\d{2}-\d{2}$")
+PUBLISHED_NAME = re.compile(r"^[\w-]+\.md$")
 
 
 def _load(path, default=None):
@@ -28,30 +34,72 @@ def _load(path, default=None):
         return default
 
 
-def md_to_html(text):
-    """Rendu Markdown minimal (titres, listes, gras, code) pour les exigences."""
-    out, in_list = [], False
+def _inline(text):
+    line = html.escape(text)
+    line = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", line)
+    line = re.sub(r"(?<![\w*])_(.+?)_(?!\w)", r"<i>\1</i>", line)
+    return re.sub(r"`(.+?)`", r"<code>\1</code>", line)
+
+
+def md_to_html(text, keep_title=False):
+    """Rendu Markdown minimal (titres, listes, tableaux, blocs de code, gras) : exigences et rapports."""
+    out, block, code = [], None, None
+
+    def close():
+        nonlocal block
+        if block:
+            out.append(f"</{block}>")
+        block = None
+
+    prev = ""
     for raw in text.splitlines():
-        line = html.escape(raw)
-        line = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", line)
-        line = re.sub(r"`(.+?)`", r"<code>\1</code>", line)
-        if raw.startswith("- "):
-            if not in_list:
-                out.append("<ul>")
-                in_list = True
-            out.append(f"<li>{line[2:]}</li>")
+        last, prev = prev, raw
+        if raw.startswith("```"):
+            if code is None:
+                close()
+                code = []
+            else:
+                out.append(f"<pre class='code'>{html.escape(chr(10).join(code))}</pre>")
+                code = None
             continue
-        if in_list:
-            out.append("</ul>")
-            in_list = False
-        if raw.startswith("## "):
-            out.append(f"<h3>{line[3:]}</h3>")
+        if code is not None:
+            code.append(raw)
+            continue
+        if raw.startswith("|"):
+            cells = [c.strip() for c in raw.strip().strip("|").split("|")]
+            if all(set(c) <= set("-: ") for c in cells):
+                continue
+            if block != "table":
+                close()
+                out.append("<table>")
+                block = "table"
+                out.append("<tr>" + "".join(f"<th>{_inline(c)}</th>" for c in cells) + "</tr>")
+            else:
+                out.append("<tr>" + "".join(f"<td>{_inline(c)}</td>" for c in cells) + "</tr>")
+            continue
+        item = re.match(r"^(- |\d+\. )(.*)", raw)
+        if item:
+            kind = "ul" if item.group(1) == "- " else "ol"
+            if block != kind:
+                close()
+                out.append(f"<{kind}>")
+                block = kind
+            out.append(f"<li>{_inline(item.group(2))}</li>")
+            continue
+        close()
+        if raw.startswith("### "):
+            out.append(f"<h4>{_inline(raw[4:])}</h4>")
+        elif raw.startswith("## "):
+            out.append(f"<h3>{_inline(raw[3:])}</h3>")
         elif raw.startswith("# "):
-            continue  # le titre est affiché à part
+            if keep_title:
+                out.append(f"<h2>{_inline(raw[2:])}</h2>")
         elif raw.strip():
-            out.append(f"<p>{line}</p>")
-    if in_list:
-        out.append("</ul>")
+            if out and out[-1].startswith("<p>") and last.strip():
+                out[-1] = out[-1][:-4] + " " + _inline(raw) + "</p>"  # ligne de paragraphe repliée
+            else:
+                out.append(f"<p>{_inline(raw)}</p>")
+    close()
     return "\n".join(out)
 
 
@@ -97,6 +145,36 @@ def prompt_records():
     return list(reversed(rows))
 
 
+def parse_steps(text):
+    """Une étape par ligne : « action => résultat attendu »."""
+    steps = []
+    for line in (text or "").splitlines():
+        if line.strip():
+            action, _, expected = line.partition("=>")
+            steps.append({"action": action.strip(), "expected": expected.strip()})
+    return steps
+
+
+def flow_summary():
+    """Où en est chaque étape du flux multi-agents (carte du tableau de bord)."""
+    statuses = [workflow.requirement_status(r) for r in workflow.requirement_ids()]
+    pending = sum(s["counts"]["pending"] for s in statuses if s["stage"] in ("à valider", "prête à publier"))
+    verdicts = _load(REPORTS_DIR / "verdicts.json", {})
+    meta, _ = reporter.drafts()
+    return {
+        "to_review": sum(s["stage"] == "à valider" for s in statuses),
+        "pending_cases": pending,
+        "ready": sum(s["stage"] == "prête à publier" for s in statuses),
+        "stale_tests": sum(s["stage"] in ("tests à régénérer", "cas validés") for s in statuses),
+        "validated": sum(s["validated"] for s in statuses),
+        "review": workflow.acceptance_stats(),
+        "verdicts": verdicts.get("summary"),
+        "reports": meta,
+        "memory": {"cases": len(memory.validated_cases()), "errors": len(memory.ai_errors()),
+                   "decisions": len(memory.decisions())},
+    }
+
+
 def create_ui():
     load_dotenv()
     ui = Flask(__name__)
@@ -116,6 +194,7 @@ def create_ui():
             qase=bool(os.environ.get("QASE_API_TOKEN") and os.environ.get("QASE_PROJECT_CODE")),
             n_cases=sum(len(_load(f, {"cases": []})["cases"]) for f in CASES_DIR.glob("REQ-*.json")),
             n_tests=len(list(TESTS_DIR.glob("test_req_*.py"))), n_calls=len(records),
+            flow=flow_summary(),
         )
 
     @ui.get("/exigences")
@@ -171,6 +250,141 @@ def create_ui():
         if not path.exists():
             abort(404)
         return send_file(path)
+
+    # ----------------------------------------------- validation humaine n°1 : cas
+    def _check_req(req_id):
+        if not REQ_ID.match(req_id) or not (REQ_DIR / f"{req_id}.md").exists():
+            abort(404)
+
+    @ui.get("/validation")
+    def validation():
+        rows = [{"id": r, "title": workflow.requirement_title(r), **workflow.requirement_status(r)}
+                for r in workflow.requirement_ids()]
+        return render_template("validation.html", rows=rows, stats=workflow.acceptance_stats(),
+                               cfg=llm_config(), msg=request.args.get("msg"))
+
+    @ui.get("/validation/<req_id>")
+    def validation_req(req_id):
+        _check_req(req_id)
+        prop = workflow.proposal(req_id)
+        return render_template(
+            "validation_req.html", req_id=req_id, title=workflow.requirement_title(req_id),
+            body=md_to_html(workflow.requirement_text(req_id)), prop=prop,
+            counts=workflow.review_counts(prop), validated=workflow.validated(req_id),
+            status=workflow.requirement_status(req_id), cfg=llm_config(),
+            msg=request.args.get("msg"), err=request.args.get("err"))
+
+    @ui.post("/validation/<req_id>/cas/<case_id>")
+    def review(req_id, case_id):
+        _check_req(req_id)
+        if not CASE_ID.match(case_id):
+            abort(404)
+        f = request.form
+        edits = None
+        if f.get("action") == "edit":
+            edits = {k: f.get(k, "").strip() for k in ("title", "type", "priority", "preconditions",
+                                                         "expected_result")}
+            edits["steps"] = parse_steps(f.get("steps"))
+        try:
+            workflow.review_case(req_id, case_id, f.get("action", ""), edits=edits,
+                                 reason=f.get("reason", "").strip())
+        except ValueError as exc:
+            return redirect(url_for("validation_req", req_id=req_id, err=str(exc)))
+        return redirect(url_for("validation_req", req_id=req_id) + f"#{case_id}")
+
+    @ui.post("/validation/<req_id>/publier")
+    def publish_cases(req_id):
+        _check_req(req_id)
+        try:
+            kept = workflow.finalize(req_id)
+        except ValueError as exc:
+            return redirect(url_for("validation_req", req_id=req_id, err=str(exc)))
+        return redirect(url_for("validation_req", req_id=req_id,
+                                msg=f"{len(kept)} cas validés publiés dans cases/{req_id}.json et "
+                                    "ajoutés à la mémoire. Étape suivante : Agent Générateur."))
+
+    @ui.post("/validation/<req_id>/lancer/<step>")
+    def run_agent(req_id, step):
+        _check_req(req_id)
+        if step not in ("analyse", "generate"):
+            abort(404)
+        try:
+            RUNNER.start(step, [req_id])
+        except (ValueError, RuntimeError) as exc:
+            return redirect(url_for("validation_req", req_id=req_id, err=str(exc)))
+        return redirect(url_for("dashboard") + "#run")
+
+    # ------------------------------------------ verdicts du Vérificateur + arbitrage
+    @ui.get("/verdicts")
+    def verdicts():
+        data = _load(REPORTS_DIR / "verdicts.json")
+        return render_template("verdicts.html", data=data, msg=request.args.get("msg"))
+
+    @ui.post("/verdicts/arbitrer")
+    def arbitrate():
+        path = REPORTS_DIR / "verdicts.json"
+        data = _load(path)
+        f = request.form
+        if not data or f.get("verdict") not in ("bug_application", "test_incorrect"):
+            abort(400)
+        v = next((x for x in data["verdicts"] if x["nodeid"] == f.get("nodeid")), None)
+        if v is None:
+            abort(404)
+        lesson = f.get("lesson", "").strip()
+        v.update(verdict=f["verdict"], source="humain", confidence="high",
+                 justification=f.get("justification", "").strip() or "Arbitrage humain.",
+                 lesson=lesson)
+        data["summary"] = {k: sum(x["verdict"] == k for x in data["verdicts"])
+                           for k in ("bug_application", "test_incorrect", "indetermine")}
+        path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        memory.record_decision("verdict", v["nodeid"], f["verdict"], requirement_id=v.get("requirement_id"))
+        if f["verdict"] == "test_incorrect" and lesson:
+            memory.record_ai_error("arbitrage_humain", lesson, v.get("failure", ""),
+                                   requirement_id=v.get("requirement_id"), test=v["nodeid"])
+        return redirect(url_for("verdicts", msg="Verdict enregistré. Relancez « Rapporteur » pour "
+                                                "mettre à jour les brouillons."))
+
+    # ----------------------------------------------- validation humaine n°2 : rapports
+    @ui.get("/rapports")
+    def reports():
+        meta, texts = reporter.drafts()
+        published = sorted(reporter.PUBLISHED.glob("*_2*.md"), reverse=True) if reporter.PUBLISHED.exists() else []
+        return render_template(
+            "reports.html", meta=meta, texts=texts, names=reporter.REPORTS,
+            previews={k: md_to_html(v, keep_title=True) for k, v in texts.items()},
+            published=[p.name for p in published[:20]], cfg=llm_config(),
+            msg=request.args.get("msg"), err=request.args.get("err"))
+
+    @ui.post("/rapports/<name>/approuver")
+    def approve_report(name):
+        if name not in reporter.REPORTS:
+            abort(404)
+        try:
+            out = reporter.approve(name, request.form.get("text", ""))
+        except ValueError as exc:
+            return redirect(url_for("reports", err=str(exc)))
+        return redirect(url_for("reports", msg=f"{reporter.REPORTS[name]} approuvé et publié : "
+                                               f"reports/published/{out.name}"))
+
+    @ui.post("/rapports/modifier")
+    def request_report_changes():
+        feedback = request.form.get("feedback", "").strip()
+        if not feedback:
+            return redirect(url_for("reports", err="Indiquez ce qu'il faut changer."))
+        memory.record_decision("report", "brouillon", "changes_requested", reason=feedback)
+        try:
+            RUNNER.start("report_agents", extra=["--feedback", feedback])
+        except (ValueError, RuntimeError) as exc:
+            return redirect(url_for("reports", err=str(exc)))
+        return redirect(url_for("dashboard") + "#run")
+
+    @ui.get("/rapports/publies/<name>")
+    def published_report(name):
+        path = reporter.PUBLISHED / name
+        if not PUBLISHED_NAME.match(name) or not path.exists():
+            abort(404)
+        return render_template("published.html", name=name,
+                               body=md_to_html(path.read_text(encoding="utf-8"), keep_title=True))
 
     # ------------------------------------------------------------------ API JSON
     @ui.post("/api/run")

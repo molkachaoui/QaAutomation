@@ -11,21 +11,23 @@ from pipeline.common import ROOT
 PY = sys.executable
 
 # identifiant -> (libellé, commande, accepte une liste d'exigences)
+# L'ordre suit le flux multi-agents ; les validations humaines se font dans les pages dédiées.
 STEPS = {
-    "generate_cases": ("1. Exigences → cas de test (LLM)", [PY, "-m", "pipeline.generate_cases"], True),
-    "export_cases": ("2. Export des cas vers Qase", [PY, "-m", "pipeline.export_cases"], False),
-    "generate_tests": ("3. Cas → tests pytest (LLM)", [PY, "-m", "pipeline.generate_tests"], True),
-    "check": ("3b. Contrôle des tests générés", [PY, "-m", "pipeline.generate_tests", "--check"], False),
-    "test": ("4. Exécution des tests + couverture",
+    "analyse": ("1. Agent Analyste : exigences → cas proposés (LLM + RAG)", [PY, "-m", "agents", "analyse"], True),
+    "export_cases": ("3. Export des cas validés vers Qase", [PY, "-m", "pipeline.export_cases"], False),
+    "generate": ("4. Agent Générateur : cas validés → tests pytest (LLM)", [PY, "-m", "agents", "generate"], True),
+    "check": ("4b. Contrôle des tests générés", [PY, "-m", "pipeline.generate_tests", "--check"], False),
+    "test": ("5. Exécution des tests + couverture",
              [PY, "-m", "pytest", "tests", "-q", "--cov=app", "--cov-branch",
               "--cov-report=json:reports/coverage.json", "--cov-report=term"], False),
-    "mutation": ("5. Tests de mutation (long)", [PY, "-m", "mutmut", "run", "--no-progress"], False),
-    "report": ("6. Rapport", [PY, "-m", "pipeline.report"], False),
-    "push_results": ("7. Résultats → Qase", [PY, "-m", "pipeline.push_results"], False),
-    "demo": ("Pipeline complet sans génération", [PY, "run_demo.py"], False),
-    "demo_generate": ("Pipeline complet avec génération LLM", [PY, "run_demo.py", "--generate"], False),
+    "mutation": ("5b. Tests de mutation (long)", [PY, "-m", "mutmut", "run", "--no-progress"], False),
+    "verify": ("6. Agent Vérificateur : bug de l'application ou test incorrect ?", [PY, "-m", "agents", "verify"], False),
+    "report": ("7a. Rapport HTML des métriques", [PY, "-m", "pipeline.report"], False),
+    "report_agents": ("7b. Agent Rapporteur : brouillons des rapports", [PY, "-m", "agents", "report"], False),
+    "push_results": ("9. Résultats → Qase", [PY, "-m", "pipeline.push_results"], False),
+    "demo": ("Pipeline complet sans LLM", [PY, "run_demo.py"], False),
+    "demo_bug": ("Pipeline complet avec un bug injecté dans l'API", [PY, "run_demo.py", "--demo-bug"], False),
 }
-
 
 class Runner:
     def __init__(self):
@@ -42,14 +44,14 @@ class Runner:
     def running(self):
         return self.proc is not None and self.proc.poll() is None
 
-    def start(self, step, requirements=()):
+    def start(self, step, requirements=(), extra=()):
         if step not in STEPS:
             raise ValueError(f"Étape inconnue : {step}")
         with self.lock:
             if self.running:
                 raise RuntimeError(f"Une étape est déjà en cours : {STEPS[self.step][0]}")
             label, cmd, accepts_reqs = STEPS[step]
-            cmd = list(cmd) + (list(requirements) if accepts_reqs else [])
+            cmd = list(cmd) + (list(requirements) if accepts_reqs else []) + list(extra)
             if step == "mutation":
                 cache = ROOT / ".mutmut-cache"
                 if cache.exists():

@@ -1,0 +1,119 @@
+{
+  "requirement_id": "REQ-07",
+  "agent": "generate_cases.v1 (avant architecture agents)",
+  "model": "groq/openai/gpt-oss-120b",
+  "generated_at": "2026-12-08T00:00:00+00:00",
+  "rag_examples": [],
+  "cases": [
+    {
+      "id": "TC-REQ-07-01",
+      "title": "Inscription valide d'un nouveau membre",
+      "type": "positive",
+      "priority": "high",
+      "preconditions": "Aucun membre existant avec l'email généré",
+      "steps": [
+        {
+          "action": "POST /members avec {\"name\": \"Alice Dupont\", \"email\": \"Alice.Example@Domain.COM\"}",
+          "expected": "Réponse 201, corps contenant id, name, email en minuscules, fees_due = 0, active_loans = 0"
+        },
+        {
+          "action": "GET /members/{id} où id est celui retourné",
+          "expected": "Réponse 200 avec le même membre et email en minuscules"
+        }
+      ],
+      "expected_result": "Le membre est créé, l'email est normalisé en minuscules, fees_due = 0 et active_loans = 0",
+      "review": {
+        "status": "pending"
+      }
+    },
+    {
+      "id": "TC-REQ-07-02",
+      "title": "Email mal formé sans '@'",
+      "type": "negative",
+      "priority": "high",
+      "preconditions": "Aucun prérequis",
+      "steps": [
+        {
+          "action": "POST /members avec {\"name\": \"Bob\", \"email\": \"bob.example.com\"}",
+          "expected": "Réponse 400 avec corps {\"error\": \"Invalid email format\"}"
+        }
+      ],
+      "expected_result": "L'inscription échoue avec une erreur 400",
+      "review": {
+        "status": "pending"
+      }
+    },
+    {
+      "id": "TC-REQ-07-03",
+      "title": "Email mal formé sans domaine",
+      "type": "negative",
+      "priority": "medium",
+      "preconditions": "Aucun prérequis",
+      "steps": [
+        {
+          "action": "POST /members avec {\"name\": \"Claire\", \"email\": \"claire@\"}",
+          "expected": "Réponse 400 avec corps {\"error\": \"Invalid email format\"}"
+        }
+      ],
+      "expected_result": "L'inscription échoue avec une erreur 400",
+      "review": {
+        "status": "pending"
+      }
+    },
+    {
+      "id": "TC-REQ-07-04",
+      "title": "Nom absent ou vide",
+      "type": "negative",
+      "priority": "high",
+      "preconditions": "Aucun prérequis",
+      "steps": [
+        {
+          "action": "POST /members avec {\"name\": \"\", \"email\": \"dave@example.com\"}",
+          "expected": "Réponse 400 avec corps {\"error\": \"Name is required\"}"
+        },
+        {
+          "action": "POST /members avec {\"email\": \"dave@example.com\"}",
+          "expected": "Réponse 400 avec corps {\"error\": \"Name is required\"}"
+        }
+      ],
+      "expected_result": "L'inscription échoue avec une erreur 400 pour nom manquant ou vide",
+      "review": {
+        "status": "pending"
+      }
+    },
+    {
+      "id": "TC-REQ-07-05",
+      "title": "Email déjà utilisé, casse différente",
+      "type": "negative",
+      "priority": "high",
+      "preconditions": "Membre existant créé avec email \"emma@example.com\"",
+      "steps": [
+        {
+          "action": "POST /members avec {\"name\": \"Emma Dupont\", \"email\": \"EMMA@EXAMPLE.COM\"}",
+          "expected": "Réponse 409 avec corps {\"error\": \"Email already exists\"}"
+        }
+      ],
+      "expected_result": "L'inscription échoue avec une erreur 409 malgré la différence de casse",
+      "review": {
+        "status": "pending"
+      }
+    },
+    {
+      "id": "TC-REQ-07-06",
+      "title": "GET d'un membre inexistant",
+      "type": "negative",
+      "priority": "medium",
+      "preconditions": "Aucun membre avec l'ID 999999",
+      "steps": [
+        {
+          "action": "GET /members/999999",
+          "expected": "Réponse 404 avec corps {\"error\": \"Member not found\"}"
+        }
+      ],
+      "expected_result": "La requête renvoie 404 car le membre n'existe pas",
+      "review": {
+        "status": "pending"
+      }
+    }
+  ]
+}

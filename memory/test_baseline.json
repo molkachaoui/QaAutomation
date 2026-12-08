@@ -1,0 +1,306 @@
+{
+ "tests/generated/test_req_01.py::test_health_method_not_allowed": {
+  "hash": "4784a265c5b956d5",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_01.py::test_health_ok": {
+  "hash": "f86bc30ce6a6c4f5",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_02.py::test_available_equals_total_on_creation": {
+  "hash": "007518b87f068eb3",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_02.py::test_create_valid_book": {
+  "hash": "d233b4f740d0e05a",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_02.py::test_missing_author_rejected": {
+  "hash": "3f40cefbac6a69a5",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_02.py::test_missing_or_blank_title_rejected[   ]": {
+  "hash": "d5116f4e821744ae",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_02.py::test_missing_or_blank_title_rejected[None]": {
+  "hash": "d5116f4e821744ae",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_02.py::test_missing_or_blank_title_rejected[]": {
+  "hash": "d5116f4e821744ae",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_02.py::test_non_json_body_rejected": {
+  "hash": "8a5f87c6c00c780b",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_02.py::test_title_and_author_are_trimmed": {
+  "hash": "934bc523edce14ac",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_02.py::test_title_length_boundary": {
+  "hash": "451ef7690e4978fb",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_03.py::test_duplicate_isbn_on_create": {
+  "hash": "8273fa5873018438",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_03.py::test_duplicate_isbn_on_update": {
+  "hash": "98e02a272b73e007",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_03.py::test_isbn_13_digits_accepted": {
+  "hash": "3523354ee7fa1ffd",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_03.py::test_isbn_as_number_rejected": {
+  "hash": "619d7db3bb3b96b9",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_03.py::test_isbn_non_digits_rejected[978-2-07-04]": {
+  "hash": "a5eeee3519355d69",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_03.py::test_isbn_non_digits_rejected[97820704085AB]": {
+  "hash": "a5eeee3519355d69",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_03.py::test_isbn_wrong_length_rejected[97820704085041]": {
+  "hash": "702262e316640482",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_03.py::test_isbn_wrong_length_rejected[978207040850]": {
+  "hash": "702262e316640482",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_04.py::test_copies_boundaries_accepted[1]": {
+  "hash": "f867e0a04484abae",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_04.py::test_copies_boundaries_accepted[50]": {
+  "hash": "f867e0a04484abae",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_04.py::test_copies_invalid_types_rejected[-1]": {
+  "hash": "07bdb9330e21d1be",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_04.py::test_copies_invalid_types_rejected[2.5]": {
+  "hash": "07bdb9330e21d1be",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_04.py::test_copies_invalid_types_rejected[3]": {
+  "hash": "07bdb9330e21d1be",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_04.py::test_copies_invalid_types_rejected[True]": {
+  "hash": "07bdb9330e21d1be",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_04.py::test_copies_out_of_range_rejected[0]": {
+  "hash": "90e75993ff5395ee",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_04.py::test_copies_out_of_range_rejected[51]": {
+  "hash": "90e75993ff5395ee",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_04.py::test_reduce_copies_below_active_loans_rejected": {
+  "hash": "a711f4f9050ca616",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_04.py::test_reduce_copies_to_active_loans_accepted": {
+  "hash": "5b5efb8d20c466d6",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_05.py::test_filter_available_books": {
+  "hash": "eaf0d835051aa5ba",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_05.py::test_get_existing_book": {
+  "hash": "cdbbd59c821692d6",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_05.py::test_get_unknown_book": {
+  "hash": "774a8c568229bab9",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_05.py::test_list_books_sorted": {
+  "hash": "013cc7493d4af2b2",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_05.py::test_search_by_title_or_author": {
+  "hash": "fa51b1cde4c99054",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_06.py::test_delete_book_without_loan": {
+  "hash": "37e6366fc0882cf1",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_06.py::test_delete_borrowed_book_rejected": {
+  "hash": "781a78f721d20de3",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_06.py::test_partial_update": {
+  "hash": "f0e4096acf9424d1",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_06.py::test_update_or_delete_unknown_book": {
+  "hash": "b1345ae3a927775c",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_06.py::test_update_without_fields_rejected": {
+  "hash": "72d06a3e17a97a89",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_07.py::test_create_member": {
+  "hash": "229af2b1f552e35b",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_07.py::test_duplicate_email_rejected": {
+  "hash": "2e91e542f6efe749",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_07.py::test_email_lowercased": {
+  "hash": "732c1081f1830740",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_07.py::test_get_unknown_member": {
+  "hash": "f2a55ad88d1a548d",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_07.py::test_malformed_email_rejected[alice.example.com]": {
+  "hash": "a160e924a95ad8b8",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_07.py::test_malformed_email_rejected[alice@]": {
+  "hash": "a160e924a95ad8b8",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_07.py::test_malformed_email_rejected[alice@example]": {
+  "hash": "a160e924a95ad8b8",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_07.py::test_missing_name_rejected": {
+  "hash": "9ee9bfecb482372d",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_08.py::test_invalid_borrow_date_rejected": {
+  "hash": "2f8662caf5a15745",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_08.py::test_loan_updates_counters": {
+  "hash": "55c05fb4116ccbf1",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_08.py::test_non_integer_ids_rejected": {
+  "hash": "ced6d9f4506d05d1",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_08.py::test_unknown_book_or_member": {
+  "hash": "38828f44d4c3a86c",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_08.py::test_valid_loan_due_in_14_days": {
+  "hash": "78af69e146f5f46b",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_09.py::test_borrow_again_after_return": {
+  "hash": "86efac5fcafd4cce",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_09.py::test_no_copy_available": {
+  "hash": "9212adf19e982de0",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_10.py::test_borrow_after_return": {
+  "hash": "b52fcb616c1aad36",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_10.py::test_fourth_loan_rejected": {
+  "hash": "4b13cb31a1948253",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_10.py::test_third_loan_accepted": {
+  "hash": "8854d76b6c3d2beb",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_11.py::test_double_return_rejected": {
+  "hash": "4078a133be84d763",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_11.py::test_fee_capped_at_20": {
+  "hash": "5d09c99d95db07c4",
+  "passed_at": "2026-12-08T13:41:46+00:00"
+ },
+ "tests/generated/test_req_11.py::test_one_day_late": {
+  "hash": "254f7c972e7a6d1d",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_11.py::test_return_before_borrow_rejected": {
+  "hash": "5563172a6605be9e",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_11.py::test_return_on_due_date_no_fee": {
+  "hash": "f14b80299dac1bc5",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_11.py::test_return_unknown_loan": {
+  "hash": "3285e8ff03ad431e",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_11.py::test_ten_days_late_added_to_member": {
+  "hash": "dd0e1b02b2ac9f03",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_12.py::test_borrow_again_after_payment": {
+  "hash": "258dccae0d63ee9f",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_12.py::test_borrow_allowed_at_exactly_10": {
+  "hash": "5b09f84617cb33f6",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_12.py::test_borrow_blocked_above_10": {
+  "hash": "65844f51e9bd436a",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_12.py::test_invalid_payment_amounts[-1]": {
+  "hash": "b3df3139e528d99d",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_12.py::test_invalid_payment_amounts[0]": {
+  "hash": "b3df3139e528d99d",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_12.py::test_invalid_payment_amounts[6]": {
+  "hash": "b3df3139e528d99d",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_12.py::test_invalid_payment_amounts[abc]": {
+  "hash": "b3df3139e528d99d",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_12.py::test_partial_payment": {
+  "hash": "b4302bfbc5da6bfb",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_13.py::test_active_history_only": {
+  "hash": "1bb57d2d17bd38a8",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_13.py::test_full_history": {
+  "hash": "84b382096f42fef7",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_13.py::test_get_loan": {
+  "hash": "fab00e1baec50c55",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ },
+ "tests/generated/test_req_13.py::test_history_unknown_member": {
+  "hash": "33dea11bd90a7f59",
+  "passed_at": "2026-12-08T13:41:48+00:00"
+ }
+}
