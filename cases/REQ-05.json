@@ -4,9 +4,13 @@
     {
       "id": "TC-REQ-05-01",
       "title": "Consulter un livre existant",
+      "description": "Vérifier que la consultation d'un livre existant renvoie 200 et toutes ses informations.",
       "type": "positive",
       "priority": "high",
       "preconditions": "Un livre existe",
+      "test_data": {
+        "livre": "créé avant le test"
+      },
       "steps": [
         {
           "action": "GET /books/{id}",
@@ -18,9 +22,13 @@
     {
       "id": "TC-REQ-05-02",
       "title": "Consulter un livre inexistant",
+      "description": "Vérifier que la consultation d'un livre inexistant renvoie 404.",
       "type": "negative",
       "priority": "high",
       "preconditions": "Aucune",
+      "test_data": {
+        "id": 999999999
+      },
       "steps": [
         {
           "action": "GET /books/999999999",
@@ -32,9 +40,13 @@
     {
       "id": "TC-REQ-05-03",
       "title": "Lister les livres triés par id",
+      "description": "Vérifier que la liste des livres est triée par identifiant croissant.",
       "type": "positive",
       "priority": "medium",
       "preconditions": "Deux livres créés",
+      "test_data": {
+        "livres": "2 livres créés"
+      },
       "steps": [
         {
           "action": "GET /books",
@@ -46,9 +58,13 @@
     {
       "id": "TC-REQ-05-04",
       "title": "Rechercher par titre ou auteur, insensible à la casse",
+      "description": "Vérifier que la recherche q porte sur le titre et l'auteur, sans tenir compte de la casse.",
       "type": "positive",
       "priority": "medium",
       "preconditions": "Livre avec un titre et un auteur uniques",
+      "test_data": {
+        "q": "partie du titre en majuscules"
+      },
       "steps": [
         {
           "action": "GET /books?q=<partie du titre en majuscules>",
@@ -64,9 +80,14 @@
     {
       "id": "TC-REQ-05-05",
       "title": "Filtrer les livres disponibles",
+      "description": "Vérifier que available=true ne renvoie que les livres ayant au moins un exemplaire disponible.",
       "type": "positive",
       "priority": "medium",
       "preconditions": "Un livre à 1 exemplaire emprunté",
+      "test_data": {
+        "available": "true",
+        "livre": "1 exemplaire, emprunté"
+      },
       "steps": [
         {
           "action": "GET /books?available=true",

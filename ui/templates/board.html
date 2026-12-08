@@ -9,7 +9,8 @@
     <div class="crumb">{{ proj.name }} · Tableaux de bord</div>
     <h1>Tableau de bord QA</h1>
     <p class="sub">Vue d'ensemble de la campagne de test : exécution, couverture des exigences, anomalies et activité des agents IA.
-      {% if d.generated_at %}Dernière exécution : <b>{{ d.generated_at[:16].replace('T', ' à ') }}</b>.{% else %}Aucune exécution pour l'instant.{% endif %}</p>
+      {% if d.campaigns.last %}Dernière campagne : <a href="/campagnes/{{ d.campaigns.last.id }}"><b>{{ d.campaigns.last.id }}</b></a> du {{ d.campaigns.last.started_at[:16].replace('T', ' à ') }} (UTC).
+      {% elif d.generated_at %}Dernière exécution : <b>{{ d.generated_at[:16].replace('T', ' à ') }}</b>.{% else %}Aucune exécution pour l'instant.{% endif %}</p>
   </div>
   <div class="board-actions">
     <a class="btn ghost" href="/rapport">Rapport détaillé</a>
@@ -30,6 +31,7 @@
   <div class="kpi"><span>Taux de réussite</span><b>{{ k.pass_rate if k.pass_rate is not none else '—' }}<small>{{ ' %' if k.pass_rate is not none }}</small></b><em>{{ k.passed }} réussis sur {{ k.tests }}</em></div>
   <div class="kpi"><span>Couverture du code</span><b>{{ m.code_coverage if m.code_coverage is not none else '—' }}<small>{{ ' %' if m.code_coverage is not none }}</small></b><em>branches {{ m.branch_coverage if m.branch_coverage is not none else '—' }} %</em></div>
   <div class="kpi"><span>Score de mutation</span><b>{{ m.mutation_score if m.mutation_score is not none else '—' }}<small>{{ ' %' if m.mutation_score is not none }}</small></b><em>mutants tués par les tests</em></div>
+  <div class="kpi"><span>Campagnes</span><b>{{ d.campaigns.count }}</b><em>{{ 'dernière : ' ~ d.campaigns.last.id if d.campaigns.last else 'aucune' }}</em></div>
   <div class="kpi {{ 'alert' if k.bugs }}"><span>Bugs détectés</span><b>{{ k.bugs }}</b><em>classés par le Vérificateur</em></div>
 </div>
 
@@ -53,7 +55,7 @@
   </section>
 
   <section class="gadget">
-    <header><h2>Tendance des exécutions</h2><span class="hint">taux de réussite, {{ d.history|length }} dernière{{ 's' if d.history|length > 1 }}</span></header>
+    <header><h2>Tendance des exécutions</h2><span class="hint">taux de réussite par campagne, {{ d.history|length }} dernière{{ 's' if d.history|length > 1 }}</span></header>
     {% if chart.pts %}
     <svg class="linechart" viewBox="0 0 {{ chart.w }} {{ chart.h }}" role="img" aria-label="Taux de réussite par exécution">
       {% for g in chart.grid %}<line class="grid" x1="{{ chart.left }}" x2="{{ chart.right }}" y1="{{ g.y }}" y2="{{ g.y }}"></line>
@@ -61,7 +63,7 @@
       {% if chart.pts|length > 1 %}<path class="ln" d="{{ chart.path }}"></path>{% endif %}
       {% for p in chart.pts %}
       <circle class="pt {{ 'bug' if p.bug or p.failed }}" cx="{{ p.x }}" cy="{{ p.y }}" r="5"
-        data-tip="{{ p.date }} · {{ p.rate }} % · {{ p.failed }} échec{{ 's' if p.failed > 1 }} / {{ p.total }}{{ ' · bug de démo ' ~ p.demo if p.demo }}"></circle>
+        data-tip="{{ (p.run ~ ' · ') if p.run }}{{ ('rejeu de ' ~ p.replay_of ~ ' · ') if p.replay_of }}{{ p.date }} · {{ p.rate }} % · {{ p.failed }} échec{{ 's' if p.failed > 1 }} / {{ p.total }}{{ ' · bug de démo ' ~ p.demo if p.demo }}"></circle>
       {% if loop.last or chart.pts|length <= 6 or loop.index0 % 2 == 0 %}<text class="axis" x="{{ p.x }}" y="{{ chart.h - 6 }}" text-anchor="middle">{{ p.short }}</text>{% endif %}
       {% endfor %}
     </svg>
@@ -76,14 +78,14 @@
       {% for r in d.coverage %}
       <a class="cov-row" href="/exigences/{{ r.id }}">
         <span class="cov-id">{{ r.id }}</span>
-        <span class="cov-title">{{ r.title }}</span>
+        <span class="cov-title">{{ r.title }} <em class="stage">{{ r.stage }}</em></span>
         <span class="cov-bar">{% if r.cases %}
           {% if r.ok %}<i class="pass" style="flex:{{ r.ok }}" data-tip="{{ r.id }} : {{ r.ok }} cas OK"></i>{% endif %}
           {% if r.ko %}<i class="fail" style="flex:{{ r.ko }}" data-tip="{{ r.id }} : {{ r.ko }} cas en échec"></i>{% endif %}
           {% if r.none %}<i class="skip" style="flex:{{ r.none }}" data-tip="{{ r.id }} : {{ r.none }} cas non exécuté{{ 's' if r.none > 1 }}"></i>{% endif %}
           {% else %}<i class="empty-bar" data-tip="Aucun cas validé">non couverte</i>{% endif %}</span>
         <span class="cov-n">{{ r.ok }}/{{ r.cases }}</span>
-        <span class="st {{ r.state }}">{{ {'ok': '✓ OK', 'ko': '✕ NOK', 'na': '– Non exécutée'}[r.state] }}</span>
+        <span class="stt {{ r.state }}">{{ {'ok': '✓ OK', 'ko': '✕ NOK', 'na': '– Non exécutée'}[r.state] }}</span>
       </a>
       {% endfor %}
     </div>
@@ -150,13 +152,18 @@
   </section>
 
   <section class="gadget wide">
-    <header><h2>Exigences et état d'avancement</h2><span class="hint">{{ d.coverage|length }} exigence{{ 's' if d.coverage|length > 1 }}</span></header>
-    <div class="tscroll"><table class="mini"><thead><tr><th>Clé</th><th>Exigence</th><th>Étape</th><th class="r">Cas</th><th class="r">Tests</th><th class="r">OK</th><th class="r">NOK</th><th>Statut</th></tr></thead><tbody>
-      {% for r in d.coverage %}<tr>
-        <td><a href="/exigences/{{ r.id }}">{{ r.id }}</a></td><td>{{ r.title }}</td><td><span class="pill info">{{ r.stage }}</span></td>
-        <td class="r">{{ r.cases }}</td><td class="r">{{ r.tests }}</td><td class="r">{{ r.ok }}</td><td class="r">{{ r.ko }}</td>
-        <td><span class="st {{ r.state }}">{{ {'ok': '✓ OK', 'ko': '✕ NOK', 'na': '– Non exécutée'}[r.state] }}</span></td></tr>{% endfor %}
+    <header><h2>Campagnes récentes</h2><a href="/campagnes">Toutes les campagnes ({{ d.campaigns.count }})</a></header>
+    {% if d.campaigns.recent %}
+    <div class="tscroll"><table class="mini"><thead><tr><th>Campagne</th><th>Date</th><th>Type</th><th class="r">Réussis</th><th class="r">Échecs</th><th>Analyse IA</th><th></th></tr></thead><tbody>
+      {% for r in d.campaigns.recent %}{% set t = r.totals or {} %}<tr>
+        <td><a href="/campagnes/{{ r.id }}"><b>{{ r.id }}</b></a> <span class="muted small">{{ r.label }}</span></td>
+        <td>{{ (r.started_at or '')[:16].replace('T', ' ') }}</td>
+        <td>{% if r.kind == 'replay' %}<span class="pill info">rejeu de {{ r.replay_of }}</span>{% else %}<span class="pill na">exécution</span>{% endif %}{% if r.demo_bug %} <span class="pill warn">bug injecté</span>{% endif %}</td>
+        <td class="r">{{ t.passed }}/{{ t.total }}</td><td class="r">{{ (t.failed or 0) + (t.error or 0) }}</td>
+        <td class="small">{% if r.ai_summary %}{{ r.ai_summary.bug_application }} bug · {{ r.ai_summary.test_incorrect }} test faux{% else %}—{% endif %}</td>
+        <td><form method="post" action="/campagnes/{{ r.id }}/rejouer"><button class="sm">↻ Rejouer</button></form></td></tr>{% endfor %}
     </tbody></table></div>
+    {% else %}<p class="empty">Aucune campagne. <a href="/campagnes">Lancer la première</a>.</p>{% endif %}
   </section>
 </div>
 <div id="tip" class="tip" hidden></div>

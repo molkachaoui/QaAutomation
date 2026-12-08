@@ -55,6 +55,9 @@ jobs:
       - name: "3. Export des cas VALIDÉS vers Qase"
         run: python -m pipeline.export_cases
 
+      - name: "3b. Export CSV des cas VALIDÉS pour Testiny"
+        run: python -m pipeline.export_csv
+
       - name: "4. Agent Générateur (optionnel) : code de test PROPOSÉ, archivé pour validation humaine, jamais exécuté ici"
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.generate }}
         run: python -m agents generate
@@ -91,6 +94,11 @@ jobs:
           python -m mutmut run --no-progress || true
           python -m mutmut results > reports/mutmut-results.txt || true
 
+      - name: "5d. Campagne RUN-XXX (instantané figé, rejouable, archivé dans data/executions/)"
+        if: always()
+        continue-on-error: true
+        run: python -m pipeline.campaign run --label "CI ${{ github.sha }}"
+
       - name: "6. Agent Vérificateur : bug de l'application ou test incorrect ?"
         if: always()
         run: python -m agents verify
@@ -122,6 +130,7 @@ jobs:
             reports/
             cases/proposed/
             tests_proposed/
+            data/executions/
             memory/
             prompts/log/
             prompts/prompt_log.jsonl

@@ -82,7 +82,11 @@ utilise ses règles déterministes et le Rapporteur un texte par défaut, chiffr
 
 | Commande | Effet |
 |---|---|
-| `python run_demo.py` | contrôle des tests, exécution + couverture, Vérificateur, rapport HTML, brouillons des rapports (~15 s) |
+| `python run_demo.py` | export CSV Testiny, contrôle des tests, **campagne RUN-XXX** (instantané figé, exécution + couverture, Vérificateur, rapport HTML), brouillons des rapports (~15 s) |
+| `python -m pipeline.campaign run [--demo-bug]` | nouvelle campagne reproductible dans `data/executions/RUN-XXX/` |
+| `python -m pipeline.campaign replay RUN-001` | **rejoue** une campagne : mêmes exigences, mêmes cas, même code de test, sans IA |
+| `python -m pipeline.campaign compare RUN-001 RUN-002` | différences test par test (régressions, corrections) |
+| `python -m pipeline.export_csv` | cas validés -> `reports/testiny_cases.csv` (import Testiny) |
 | `python run_demo.py --demo-bug` | supprime le plafond de 20 € des pénalités (`QA_DEMO_BUG=fee_cap`) : le Vérificateur doit classer l'échec en « bug de l'application » |
 | `python run_demo.py --mutation` | ajoute le score de mutation (~10 min) |
 | `python run_demo.py --docker` | exécute les tests contre l'API dans Docker |
@@ -114,7 +118,7 @@ python -m ui                       # 8. page « Rapports » : relire, corriger, 
 | Agent | Entrées | Sortie | Garde-fous |
 |---|---|---|---|
 | **Orchestrateur** (`agents/orchestrator.py`, `orchestrator.v1`) | message libre du testeur, exigences existantes | une action (analyser, générer, exécuter, rapports, état) | réponse JSON validée ; sans clé ou en cas d'échec, règles par mots-clés |
-| **Analyste** (`agents/analyst.py`, `analyst.v1`) | exigence, contrat d'API, 4 cas validés similaires (RAG BM25), motifs des rejets/modifications passés | `cases/proposed/REQ-XX.json`, chaque cas « en attente » | schéma JSON validé avec nouvelle tentative ; rien n'est publié sans humain |
+| **Analyste** (`agents/analyst.py`, `analyst.v2`) | exigence, contrat d'API, 4 cas validés similaires (RAG BM25), motifs des rejets/modifications passés | `cases/proposed/REQ-XX.json`, chaque cas « en attente » | schéma JSON validé (description, données de test, type positive/negative/boundary/validation) avec nouvelle tentative ; rien n'est publié sans humain |
 | **Générateur** (`agents/test_writer.py`, `test_writer.v1`) | cas validés, contrat, fixtures, leçons de la mémoire | `tests_proposed/test_req_xx.py`, puis `tests/generated/` après **validation humaine du code** | jusqu'à 3 itérations de contrôles **statiques**, sans exécuter une seule ligne : compilation, un marqueur par cas, aucune URL en dur, pas de comparaison du texte des messages d'erreur, imports en liste blanche, appels interdits (`eval`, `exec`, `open`, `__import__`…), fixtures connues. Le code n'est importé par `pytest --collect-only` qu'après approbation humaine. Il ne corrige jamais un test d'après les résultats de l'application (ce serait masquer un bug) |
 | **Vérificateur** (`agents/verifier.py`, `verifier.v1`) | test en échec, son code, le cas validé, l'exigence | `reports/verdicts.json` | règles d'abord (voir ci-dessous), LLM seulement pour les cas restants, arbitrage humain dans la page « Verdicts » |
 | **Rapporteur** (`agents/reporter.py`, `reporter.v1`) | métriques, verdicts, statistiques de revue et du Générateur | `reports/drafts/` : `rapport_developpeurs.md`, `synthese_qa.md` | tous les chiffres et tableaux sont calculés par le code ; le LLM rédige seulement la synthèse et les recommandations |
@@ -170,8 +174,10 @@ Les pages ci-dessous restent disponibles depuis le menu :
 
 | Page | Contenu |
 |---|---|
+| Campagnes | liste des campagnes RUN-XXX, lancement (avec ou sans bug injecté), **rejeu**, détail (commit, Python, dépendances, modèle, versions des prompts, empreintes des entrées, résultats, analyse IA des échecs, rapport HTML), **comparaison** de deux campagnes |
+| Export Testiny | aperçu et contrôles des cas validés, téléchargement du CSV, instructions d'import Testiny |
 | Pilotage | métriques, **flux des agents** (où en est chaque étape), lancement des étapes ou du pipeline complet (avec ou sans bug injecté), journal d'exécution en direct |
-| Validation des cas | **validation humaine n°1** : pour chaque exigence, les cas proposés avec les exemples RAG utilisés ; accepter, modifier (titre, type, priorité, étapes, résultat attendu) ou rejeter avec un motif, puis publier |
+| Validation des cas | **validation humaine n°1** : pour chaque exigence, les cas proposés avec les exemples RAG utilisés ; accepter, modifier (titre, description, type, priorité, préconditions, données de test, étapes, résultat attendu) ou rejeter avec un motif, puis publier |
 | Verdicts | classement de chaque échec par le Vérificateur, justification, reproduction ; **arbitrage humain** des indéterminés (avec leçon pour le Générateur) |
 | Rapports | **validation humaine n°2** : aperçu et texte modifiable des deux rapports, approbation, demande d'une nouvelle version avec consigne ; liste des rapports publiés |
 | Exigences & tests | traçabilité exigence → cas validés → fichier pytest → dernier résultat |
@@ -243,6 +249,8 @@ pipeline/
   llm.py             couche d'abstraction LLM : Groq (défaut) ou Gemini, en HTTP
   common.py          appel LLM journalisé, chargement des templates
   export_cases.py    3. cas validés -> Qase (idempotent : une suite par exigence)
+  export_csv.py      3b. cas validés -> CSV pour l'import Testiny (contrôles avant export)
+  campaign.py        campagnes RUN-XXX : instantané, exécution, rejeu, comparaison
   generate_tests.py  --check : taux de tests exécutables (v1 : génération linéaire)
   generate_cases.py  v1 : génération linéaire des cas (conservée pour comparaison)
   report.py          rapport HTML, metrics.json, résumé Markdown
@@ -250,6 +258,8 @@ pipeline/
 ui/                  interface web : projets, discussions avec les agents (sessions.py), validations, verdicts, rapports
 projects/            un fichier par projet (système sous test)
 tests/conftest.py    fixtures (API locale ou BASE_URL), export de reports/results.json
+data/executions/     une campagne par dossier RUN-XXX (snapshot/, results.json, ai_analysis.json,
+                     execution_metadata.json, report/)
 tests_proposed/      code de test proposé par le Générateur, en attente de validation humaine (jamais exécuté)
 tests/generated/     tests approuvés (un fichier par exigence, marqueur @pytest.mark.case) : seul code exécuté
 .github/workflows/qa.yml   pipeline CI
@@ -350,3 +360,37 @@ Variables du dépôt : `QASE_PROJECT_CODE`, `LLM_PROVIDER`, `LLM_MODEL` (faculta
 4. `python -m pipeline.export_cases` crée une suite par exigence et un cas par cas de test **validé** ;
    une seconde exécution met à jour les cas existants au lieu de les dupliquer.
 5. Après les tests, `python -m pipeline.push_results` crée un run avec les résultats.
+
+## Cas de test : champs et export Testiny
+
+Chaque cas validé contient : identifiant (`TC-REQ-11-04`, qui porte l'exigence d'origine),
+titre, **description**, type (`positive`, `negative`, `boundary`, `validation`), priorité
+(`high`, `medium`, `low`), préconditions, **données de test** (valeurs concrètes), étapes avec
+résultat attendu, résultat global. Le **statut d'automatisation** est calculé : « Automatisé »
+si un test approuvé de `tests/generated/` porte le marqueur `@pytest.mark.case` du cas.
+
+L'export CSV (`python -m pipeline.export_csv` ou page « Export Testiny ») suit la documentation
+officielle de Testiny : colonnes `folder`, `title`, `precondition`, `steps`, `expected_result`
+reconnues à l'import, étapes une par ligne (paramètre *Steps Delimiter = newlines*), dossiers
+`API Bibliothèque > REQ-XX …` séparés par `>`. Les colonnes `test_id`, `requirement_id`,
+`description`, `test_data`, `priority`, `test_type`, `automation_status` s'associent à des
+champs personnalisés Testiny (ou sont ignorées). Avant export, chaque cas est contrôlé
+(champs obligatoires, identifiant unique, exigence existante, priorité et type valides,
+étapes présentes, statut de validation humaine) ; un cas rejeté ou en attente n'est jamais exporté.
+
+## Campagnes reproductibles
+
+Une campagne `RUN-XXX` fige ses entrées avant de s'exécuter : copie des exigences, des cas
+validés et du code de test approuvé dans `data/executions/RUN-XXX/snapshot/`, puis pytest est
+lancé **sur cette copie**. Sont enregistrés : résultats (décidés par pytest, jamais par l'IA),
+analyse IA des échecs, métriques et rapport HTML, commit Git, version de Python et des
+dépendances, fournisseur et modèle IA, versions des prompts, empreintes des entrées, dates,
+durée, bug de démonstration éventuel, environnement local ou CI.
+
+**Rejouer** une campagne relance exactement le code de son instantané, sans appeler l'IA, et crée
+une nouvelle campagne liée (`replay_of`) ; la page de comparaison montre test par test les
+régressions et corrections, et indique si les entrées (exigences, cas, code, commit,
+configuration) sont identiques. Régénérer des cas ou des tests avec l'IA reste une opération
+séparée (agents Analyste et Générateur). Le code de sortie distingue une campagne réussie (0),
+des échecs fonctionnels (1) et une erreur d'infrastructure (2).
+

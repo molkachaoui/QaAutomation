@@ -25,6 +25,8 @@
       <span class="pill {{ {'pending':'warn','accepted':'ok','modified':'info','rejected':'ko'}[st] }}">{{ {'pending':'en attente','accepted':'accepté','modified':'modifié','rejected':'rejeté'}[st] }}</span>
     </div>
     <h3 style="margin:8px 0 4px">{{ c.title }}</h3>
+    {% if c.description %}<p style="margin:0 0 4px;font-size:.9rem">{{ c.description }}</p>{% endif %}
+    {% if c.test_data %}<div class="tdata">{% for k, v in c.test_data.items() %}<span><b>{{ k }}</b> {{ v }}</span>{% endfor %}</div>{% endif %}
     {% if c.covers %}<p class="muted" style="margin:0;font-size:.85rem">Couvre : {{ c.covers }}</p>{% endif %}
     {% if c.preconditions %}<p class="muted" style="margin:4px 0 0;font-size:.88rem">Préconditions : {{ c.preconditions }}</p>{% endif %}
     <ol class="st">{% for s in c.steps %}<li>{{ s.action }}<br><span class="muted">→ {{ s.expected }}</span></li>{% endfor %}</ol>
@@ -45,11 +47,14 @@
       <form method="post" action="/validation/{{ req_id }}/cas/{{ c.id }}" class="form">
         <input type="hidden" name="action" value="edit">
         <label>Titre<input type="text" name="title" value="{{ c.title }}"></label>
+        <label>Description<input type="text" name="description" value="{{ c.description or '' }}"></label>
         <div class="row">
-          <label>Type<select name="type">{% for t in ('positive','negative','boundary') %}<option {{ 'selected' if c.type == t }}>{{ t }}</option>{% endfor %}</select></label>
+          <label>Type<select name="type">{% for t in ('positive','negative','boundary','validation') %}<option {{ 'selected' if c.type == t }}>{{ t }}</option>{% endfor %}</select></label>
           <label>Priorité<select name="priority">{% for t in ('high','medium','low') %}<option {{ 'selected' if c.priority == t }}>{{ t }}</option>{% endfor %}</select></label>
         </div>
         <label>Préconditions<input type="text" name="preconditions" value="{{ c.preconditions }}"></label>
+        <label>Données de test (une par ligne : clé : valeur)<textarea name="test_data" rows="{{ (c.test_data or {})|length + 1 }}">{% for k, v in (c.test_data or {}).items() %}{{ k }} : {{ v }}
+{% endfor %}</textarea></label>
         <label>Étapes (une par ligne : action => résultat attendu)
           <textarea name="steps" rows="{{ c.steps|length + 1 }}">{% for s in c.steps %}{{ s.action }} => {{ s.expected }}
 {% endfor %}</textarea></label>

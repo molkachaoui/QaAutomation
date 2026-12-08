@@ -85,7 +85,7 @@ class Verifier(Agent):
         super().__init__()
 
     def classify(self, test, case_index, use_llm=True):
-        code = test_source(test["nodeid"])
+        code = test_source(test.get("source") or test["nodeid"])  # code réellement exécuté
         failure = test.get("message", "")
         case_id = (test.get("cases") or [None])[0]
         req_id = re.match(r"TC-(REQ-\d+)-", case_id).group(1) if case_id else None
@@ -143,10 +143,10 @@ class Verifier(Agent):
                 memory.record_ai_error(v.get("category", "analyse_llm"), v["lesson"], v["failure"],
                                        requirement_id=v["requirement_id"], test=test["nodeid"])
         # ligne de base : les tests réussis (code inchangé) servent à détecter les régressions
-        memory.update_baseline({t["nodeid"]: {"hash": fingerprint(test_source(t["nodeid"])),
+        memory.update_baseline({t["nodeid"]: {"hash": fingerprint(test_source(t.get("source") or t["nodeid"])),
                                               "passed_at": memory.now()}
                                 for t in results["tests"] if t["outcome"] == "passed"
-                                and test_source(t["nodeid"])})
+                                and test_source(t.get("source") or t["nodeid"])})
         summary = {k: sum(v["verdict"] == k for v in verdicts) for k in VERDICTS}
         out = {"generated_at": memory.now(), "failed_tests": len(failed),
                "total_tests": len(results["tests"]), "summary": summary, "verdicts": verdicts}

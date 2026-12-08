@@ -1,0 +1,70 @@
+{% extends "base.html" %}{% block title %}{{ r.id }}{% endblock %}
+{% block content %}
+{% set t = r.totals or {} %}
+<p class="sub"><a href="/campagnes">← Campagnes</a></p>
+<div class="row" style="justify-content:space-between;flex-wrap:wrap;align-items:flex-start">
+  <div><h1>{{ r.id }}{% if r.label %} · <span style="font-weight:500">{{ r.label }}</span>{% endif %}</h1>
+    <p class="sub">{{ 'Rejeu de ' ~ r.replay_of if r.kind == 'replay' else 'Exécution' }} du {{ (r.started_at or '')[:19].replace('T', ' à ') }} (UTC) · {{ r.duration_s }} s
+      {% if r.demo_bug %}· <span class="pill warn">bug injecté : {{ r.demo_bug }}</span>{% endif %}</p></div>
+  <div class="row">
+    {% if r.replay_of %}<a class="btn ghost" href="/campagnes/comparer?a={{ r.replay_of }}&b={{ r.id }}">Comparer avec {{ r.replay_of }}</a>{% endif %}
+    <a class="btn ghost" href="/campagnes/{{ r.id }}/rapport">Rapport HTML</a>
+    <form method="post" action="/campagnes/{{ r.id }}/rejouer"><button class="primary">↻ Rejouer cette campagne</button></form>
+  </div>
+</div>
+
+<div class="kpis">
+  <div class="kpi"><span>Tests</span><b>{{ t.total }}</b><em>exécutés par pytest</em></div>
+  <div class="kpi"><span>Réussis</span><b>{{ t.passed }}</b><em>taux {{ t.pass_rate }} %</em></div>
+  <div class="kpi {{ 'alert' if (t.failed or 0) + (t.error or 0) }}"><span>Échecs</span><b>{{ (t.failed or 0) + (t.error or 0) }}</b><em>{{ t.error or 0 }} en erreur</em></div>
+  <div class="kpi"><span>Ignorés</span><b>{{ t.skipped or 0 }}</b><em>skipped</em></div>
+  <div class="kpi"><span>Couverture</span><b>{{ r.code_coverage if r.code_coverage is not none else '—' }}<small> %</small></b><em>lignes de l'application</em></div>
+  <div class="kpi"><span>Statut</span><b style="font-size:1.1rem">{{ {'passed': '✓ Réussie', 'failed': '✕ Échecs', 'infra_error': '⚠ Erreur infra'}.get(r.status, r.status) }}</b><em>décidé par pytest</em></div>
+</div>
+
+<div class="gadgets">
+  <section class="gadget">
+    <header><h2>Reproductibilité</h2></header>
+    <dl class="facts">
+      <dt>Projet</dt><dd>{{ r.project_id }}</dd>
+      <dt>Commit Git</dt><dd><code>{{ (r.git or {}).commit or '—' }}</code>{% if (r.git or {}).dirty %} <span class="pill warn">modifs non commitées</span>{% endif %}</dd>
+      <dt>Python</dt><dd>{{ r.python }}</dd>
+      <dt>Environnement</dt><dd>{{ r.environment }} · {{ r.platform }}</dd>
+      <dt>Fournisseur / modèle IA</dt><dd>{{ (r.llm or {}).provider or '—' }} / {{ (r.llm or {}).model or '—' }}</dd>
+      <dt>Exigences</dt><dd>{{ (r.requirements or [])|length }}</dd>
+      <dt>Cas validés</dt><dd>{{ r.validated_cases }}</dd>
+      <dt>Fichiers de test</dt><dd>{{ (r.test_files or [])|length }}</dd>
+      <dt>Empreintes (exigences / cas / tests)</dt><dd><code class="small">{{ (r.fingerprints or {}).values()|join(' · ') }}</code></dd>
+    </dl>
+  </section>
+  <section class="gadget">
+    <header><h2>Analyse IA des échecs</h2><a href="/verdicts">Verdicts</a></header>
+    {% set vs = (r.ai_analysis or {}).verdicts or [] %}
+    {% for v in vs %}<div class="vcard {{ v.verdict }}" style="margin-bottom:8px"><div class="row" style="justify-content:space-between"><code>{{ v.nodeid.split('::')[-1] }}</code>
+      <span class="pill {{ {'bug_application': 'ko', 'test_incorrect': 'warn'}.get(v.verdict, 'na') }}">{{ {'bug_application': "bug de l'application", 'test_incorrect': 'test incorrect'}.get(v.verdict, 'indéterminé') }}</span></div>
+      <div style="font-size:.88rem;margin-top:4px">{{ v.justification }}</div><div class="muted small">{{ v.source }} · confiance {{ v.confidence }}</div></div>
+    {% else %}<p class="okline">{{ "✓ Aucun échec à analyser." if r.status == 'passed' else "Analyse IA non disponible pour cette campagne." }}</p>{% endfor %}
+    <p class="muted small">L'IA n'établit jamais qu'un test réussit ou échoue : elle interprète les résultats déjà décidés par pytest.</p>
+  </section>
+  <section class="gadget">
+    <header><h2>Versions des prompts</h2></header>
+    <dl class="facts">{% for k, v in (r.prompt_versions or {}).items() %}<dt>{{ k }}</dt><dd>v{{ v }}</dd>{% endfor %}</dl>
+  </section>
+  <section class="gadget">
+    <header><h2>Dépendances</h2></header>
+    <dl class="facts">{% for k, v in (r.dependencies or {}).items() %}<dt>{{ k }}</dt><dd>{{ v }}</dd>{% endfor %}</dl>
+  </section>
+  <section class="gadget wide">
+    <header><h2>Résultats détaillés</h2><span class="hint">{{ r.results|length }} tests</span></header>
+    <div class="tscroll"><table class="mini"><thead><tr><th>Test</th><th>Fichier</th><th>Cas</th><th>Résultat</th><th class="r">Durée</th></tr></thead><tbody>
+    {% for x in r.results|sort(attribute='outcome') %}<tr><td><code>{{ x.nodeid.split('::')[-1] }}</code>{% if x.message %}<div class="muted small" style="white-space:pre-wrap">{{ x.message[-300:] }}</div>{% endif %}</td>
+      <td class="small">{{ x.nodeid.split('::')[0].split('/')[-1] }}</td><td class="small">{{ x.cases|join(', ') }}</td>
+      <td><span class="stt {{ 'ok' if x.outcome == 'passed' else ('na' if x.outcome == 'skipped' else 'ko') }}">{{ x.outcome }}</span></td><td class="r">{{ x.duration }} s</td></tr>{% endfor %}
+    </tbody></table></div>
+  </section>
+  <section class="gadget wide">
+    <header><h2>Instantané figé</h2><span class="hint">data/executions/{{ r.id }}/snapshot/</span></header>
+    <p class="small muted" style="columns:3;margin:0">{% for f in r.snapshot %}{{ f }}<br>{% endfor %}</p>
+  </section>
+</div>
+{% endblock %}

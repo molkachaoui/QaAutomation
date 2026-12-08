@@ -363,6 +363,8 @@ def create_ui():
         edits = body.get("edits")
         if edits and isinstance(edits.get("steps"), str):
             edits["steps"] = parse_steps(edits["steps"])
+        if edits and isinstance(edits.get("test_data"), str):
+            edits["test_data"] = workflow.parse_test_data(edits["test_data"])
         try:
             case = workflow.review_case(req_id, case_id, body.get("action", ""), edits=edits,
                                         reason=body.get("reason", "").strip())
@@ -455,7 +457,9 @@ def create_ui():
             abort(404)
         by_case = results_by_case()
         cases = _load(CASES_DIR / f"{req_id}.json", {"cases": []})["cases"]
+        automated = workflow.automated_case_ids()
         for case in cases:
+            case["automation"] = workflow.automation_status(case["id"], automated)
             case["tests"] = by_case.get(case["id"], [])
             case["status"] = case_status(case["tests"])
         test_file = TESTS_DIR / f"test_{req_id.lower().replace('-', '_')}.py"
@@ -489,6 +493,93 @@ def create_ui():
         if not path.exists():
             abort(404)
         return send_file(path)
+
+    # ----------------------------------------------- campagnes reproductibles (RUN-XXX)
+    from pipeline import campaign
+    running = {}
+
+    def _launch(**kwargs):
+        with sessions._LOCK:
+            if running or any(sessions._BUSY.values()):
+                raise RuntimeError("Une exécution est déjà en cours : attendez qu'elle se termine.")
+            running["since"] = memory.now()
+            running["what"] = f"rejeu de {kwargs['replay_of']}" if kwargs.get("replay_of") else "nouvelle campagne"
+
+        def work():
+            try:
+                campaign.run(log=lambda _m: None, **kwargs)
+            finally:
+                running.clear()
+        threading.Thread(target=work, daemon=True).start()
+
+    @ui.get("/campagnes")
+    def campaigns():
+        return render_template("campaigns.html", runs=campaign.listing(), running=dict(running),
+                               msg=request.args.get("msg"), err=request.args.get("err"))
+
+    @ui.post("/campagnes")
+    def new_campaign():
+        try:
+            _launch(label=request.form.get("label", "").strip(), demo_bug=bool(request.form.get("demo_bug")))
+        except RuntimeError as exc:
+            return redirect(url_for("campaigns", err=str(exc)))
+        return redirect(url_for("campaigns", msg=f"Campagne {campaign.next_id()} lancée (quelques secondes)."))
+
+    @ui.post("/campagnes/<run_id>/rejouer")
+    def replay_campaign(run_id):
+        if not campaign.get(run_id):
+            abort(404)
+        try:
+            _launch(label=f"Rejeu de {run_id}", demo_bug=None, replay_of=run_id)
+        except RuntimeError as exc:
+            return redirect(url_for("campaigns", err=str(exc)))
+        return redirect(url_for("campaigns", msg=f"Rejeu de {run_id} lancé : mêmes exigences, mêmes cas, même code de test, sans IA."))
+
+    @ui.get("/campagnes/comparer")
+    def compare_campaigns():
+        a, b = request.args.get("a", ""), request.args.get("b", "")
+        try:
+            data = campaign.compare(a, b)
+        except ValueError as exc:
+            return redirect(url_for("campaigns", err=str(exc)))
+        return render_template("campaign_compare.html", c=data)
+
+    @ui.get("/campagnes/<run_id>")
+    def campaign_page(run_id):
+        run = campaign.get(run_id)
+        if not run:
+            abort(404)
+        return render_template("campaign.html", r=run, runs=campaign.ids())
+
+    @ui.get("/campagnes/<run_id>/rapport")
+    def campaign_report(run_id):
+        if not campaign.get(run_id):
+            abort(404)
+        path = campaign.EXEC_DIR / run_id / "report" / "report.html"
+        if not path.exists():
+            abort(404)
+        return send_file(path)
+
+    # ----------------------------------------------- gestion des tests : export CSV Testiny
+    @ui.get("/gestion-des-tests")
+    def test_management():
+        from pipeline import export_csv
+        data, skipped = export_csv.rows()
+        return render_template("export.html", rows=data, skipped=skipped,
+                               qase=bool(os.environ.get("QASE_API_TOKEN") and os.environ.get("QASE_PROJECT_CODE")),
+                               pending=sum(workflow.review_counts(workflow.proposal(r))["pending"]
+                                           for r in workflow.requirement_ids()))
+
+    @ui.get("/gestion-des-tests/testiny.csv")
+    def testiny_csv():
+        from flask import Response
+        from pipeline import export_csv
+        data, _ = export_csv.rows()
+        body = export_csv.to_csv(data)
+        (REPORTS_DIR / "testiny_cases.csv").parent.mkdir(exist_ok=True)
+        (REPORTS_DIR / "testiny_cases.csv").write_text(body, encoding="utf-8", newline="")
+        return Response(body, mimetype="text/csv",
+                        headers={"Content-Disposition": "attachment; filename=testiny_cases.csv"})
 
     # ----------------------------------------------- validation humaine du code de test généré
     def _review_code(req_id, action, code=None, reason=""):
@@ -555,9 +646,10 @@ def create_ui():
         f = request.form
         edits = None
         if f.get("action") == "edit":
-            edits = {k: f.get(k, "").strip() for k in ("title", "type", "priority", "preconditions",
-                                                         "expected_result")}
+            edits = {k: f.get(k, "").strip() for k in ("title", "description", "type", "priority",
+                                                         "preconditions", "expected_result")}
             edits["steps"] = parse_steps(f.get("steps"))
+            edits["test_data"] = workflow.parse_test_data(f.get("test_data"))
         try:
             workflow.review_case(req_id, case_id, f.get("action", ""), edits=edits,
                                  reason=f.get("reason", "").strip())

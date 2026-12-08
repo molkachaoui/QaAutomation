@@ -4,9 +4,14 @@
     {
       "id": "TC-REQ-09-01",
       "title": "Emprunt refusé quand aucun exemplaire n'est disponible",
+      "description": "Vérifier qu'un emprunt est refusé (409) quand aucun exemplaire n'est disponible.",
       "type": "negative",
       "priority": "high",
       "preconditions": "Livre à 1 exemplaire déjà emprunté",
+      "test_data": {
+        "total_copies": 1,
+        "emprunts en cours": 1
+      },
       "steps": [
         {
           "action": "POST /loans par un autre membre",
@@ -18,9 +23,14 @@
     {
       "id": "TC-REQ-09-02",
       "title": "Emprunt possible après retour d'un exemplaire",
+      "description": "Vérifier qu'un livre redevient empruntable après le retour de son exemplaire.",
       "type": "positive",
       "priority": "high",
       "preconditions": "Livre à 1 exemplaire emprunté puis retourné",
+      "test_data": {
+        "total_copies": 1,
+        "étapes": "emprunt, retour, nouvel emprunt"
+      },
       "steps": [
         {
           "action": "POST /loans/{id}/return",

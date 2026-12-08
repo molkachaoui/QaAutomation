@@ -4,9 +4,16 @@
     {
       "id": "TC-REQ-02-01",
       "title": "Créer un livre valide",
+      "description": "Vérifier qu'un livre aux champs valides est créé (201) et renvoyé avec son identifiant.",
       "type": "positive",
       "priority": "high",
       "preconditions": "Aucune",
+      "test_data": {
+        "isbn": "ISBN unique généré (13 chiffres)",
+        "title": "Dune",
+        "author": "Frank Herbert",
+        "total_copies": 3
+      },
       "steps": [
         {
           "action": "POST /books avec isbn unique, title, author, total_copies=3",
@@ -18,9 +25,14 @@
     {
       "id": "TC-REQ-02-02",
       "title": "available_copies égal à total_copies à la création",
+      "description": "Vérifier qu'à la création, available_copies vaut total_copies.",
       "type": "positive",
       "priority": "high",
       "preconditions": "Aucune",
+      "test_data": {
+        "total_copies": 4,
+        "available_copies attendu": 4
+      },
       "steps": [
         {
           "action": "POST /books avec total_copies=4",
@@ -32,9 +44,15 @@
     {
       "id": "TC-REQ-02-03",
       "title": "Les espaces autour du titre et de l'auteur sont supprimés",
+      "description": "Vérifier que les espaces en début et fin de titre et d'auteur sont retirés à l'enregistrement.",
       "type": "positive",
       "priority": "medium",
       "preconditions": "Aucune",
+      "test_data": {
+        "title": "'  Dune  '",
+        "author": "' Frank Herbert '",
+        "attendu": "'Dune' / 'Frank Herbert'"
+      },
       "steps": [
         {
           "action": "POST /books avec title='  Dune  ' et author=' Frank Herbert '",
@@ -46,9 +64,13 @@
     {
       "id": "TC-REQ-02-04",
       "title": "Titre manquant, vide ou blanc refusé",
+      "description": "Vérifier qu'un titre absent, vide ou composé d'espaces est refusé avec 400.",
       "type": "negative",
       "priority": "high",
       "preconditions": "Aucune",
+      "test_data": {
+        "title": "absent, '' puis '   '"
+      },
       "steps": [
         {
           "action": "POST /books sans title",
@@ -68,9 +90,13 @@
     {
       "id": "TC-REQ-02-05",
       "title": "Auteur manquant refusé",
+      "description": "Vérifier qu'un livre sans auteur est refusé avec 400.",
       "type": "negative",
       "priority": "medium",
       "preconditions": "Aucune",
+      "test_data": {
+        "author": "absent"
+      },
       "steps": [
         {
           "action": "POST /books sans author",
@@ -82,9 +108,13 @@
     {
       "id": "TC-REQ-02-06",
       "title": "Titre de 200 caractères accepté, 201 refusé",
+      "description": "Vérifier la limite de longueur du titre : 200 caractères acceptés, 201 refusés.",
       "type": "boundary",
       "priority": "medium",
       "preconditions": "Aucune",
+      "test_data": {
+        "title": "'a' x 200 puis 'a' x 201"
+      },
       "steps": [
         {
           "action": "POST /books avec un titre de 200 caractères",
@@ -100,9 +130,14 @@
     {
       "id": "TC-REQ-02-07",
       "title": "Corps non JSON refusé",
-      "type": "negative",
+      "description": "Vérifier qu'un corps de requête qui n'est pas du JSON est refusé avec 400.",
+      "type": "validation",
       "priority": "low",
       "preconditions": "Aucune",
+      "test_data": {
+        "corps": "'abc'",
+        "Content-Type": "text/plain"
+      },
       "steps": [
         {
           "action": "POST /books avec un corps texte 'abc'",

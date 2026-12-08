@@ -13,6 +13,8 @@
     <a href="/analyses" class="{{ 'on' if nav == 'analyses' }}">{{ icon('grid') }}<span>Analyses</span><em>{{ side.n_sessions }}</em></a>
     <form method="post" action="/discussions"><button class="{{ 'on' if nav == 'session_page' and side.current_empty }}">{{ icon('chat') }}<span>Nouvelle analyse</span></button></form>
     <a href="/exigences" class="{{ 'on' if nav in ('requirements', 'requirement') }}">{{ icon('db') }}<span>Scénarios & traçabilité</span></a>
+    <a href="/campagnes" class="{{ 'on' if nav in ('campaigns', 'campaign_page', 'compare_campaigns') }}">{{ icon('bolt') }}<span>Campagnes</span></a>
+    <a href="/gestion-des-tests" class="{{ 'on' if nav == 'test_management' }}">{{ icon('doc') }}<span>Export Testiny</span></a>
     <a href="/validation" class="{{ 'on' if nav in ('validation', 'validation_req') }}">{{ icon('check') }}<span>Cas à valider</span>{% if side.pending %}<em class="hot">{{ side.pending }}</em>{% endif %}</a>
   </nav>
   <div class="side-title">Espaces</div>

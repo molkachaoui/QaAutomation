@@ -60,6 +60,7 @@ def main():
         print("   -> validation humaine n°1 : python -m ui, page « Validation des cas ».\n"
               "      Seuls les cas validés partent vers Qase et le Générateur.")
     step("3. Export des cas validés vers Qase", [PY, "-m", "pipeline.export_cases"])
+    step("3b. Export CSV des cas validés pour Testiny", [PY, "-m", "pipeline.export_csv"])
     if args.generate:
         step("4. Agent Générateur : cas validés -> tests pytest", [PY, "-m", "agents", "generate"], check=False)
     step("4b. Contrôle des tests générés", [PY, "-m", "pipeline.generate_tests", "--check"])
@@ -81,13 +82,17 @@ def main():
         finally:
             step("4c. Arrêt de l'API", ["docker", "compose", "down"], check=False)
         cov_env = {"QA_RESULTS_FILE": "reports/results-coverage.json"}
+        rc = step("5. Tests + couverture (API démarrée en processus)",
+                  [PY, "-m", "pytest", "tests", "-q", "--cov=app", "--cov-branch",
+                   "--cov-report=json:reports/coverage.json", "--cov-report=term",
+                   "--junitxml=reports/junit-coverage.xml"], env={**cov_env, **bug_env}, check=False)
+        tests_rc = tests_rc or rc
     else:
-        cov_env = {}
-    rc = step("5. Tests + couverture (API démarrée en processus)",
-              [PY, "-m", "pytest", "tests", "-q", "--cov=app", "--cov-branch",
-               "--cov-report=json:reports/coverage.json", "--cov-report=term",
-               "--junitxml=reports/junit-coverage.xml"], env={**cov_env, **bug_env}, check=False)
-    tests_rc = tests_rc or rc
+        # campagne RUN-XXX : instantané figé + pytest + couverture + Vérificateur + rapport
+        rc = step("5-7. Campagne reproductible (instantané, tests, couverture, Vérificateur, rapport)",
+                  [PY, "-m", "pipeline.campaign", "run", "--label", "run_demo"]
+                  + (["--demo-bug"] if args.demo_bug else []), check=False)
+        tests_rc = tests_rc or rc
 
     if args.mutation:
         cache = ROOT / ".mutmut-cache"
@@ -95,8 +100,10 @@ def main():
             cache.unlink()
         step("5b. Tests de mutation (mutmut)", [PY, "-m", "mutmut", "run"], check=False)
 
-    step("6. Agent Vérificateur : bug de l'application ou test incorrect ?", [PY, "-m", "agents", "verify"])
-    step("7a. Rapport HTML des métriques", [PY, "-m", "pipeline.report"])
+    if args.docker:
+        step("6. Agent Vérificateur : bug de l'application ou test incorrect ?", [PY, "-m", "agents", "verify"])
+    if args.docker or args.mutation:
+        step("7a. Rapport HTML des métriques", [PY, "-m", "pipeline.report"])
     step("7b. Agent Rapporteur : brouillons pour les développeurs et pour la QA",
          [PY, "-m", "agents", "report"])
     step("9. Publication des résultats dans Qase", [PY, "-m", "pipeline.push_results"])

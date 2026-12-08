@@ -195,6 +195,7 @@ def record_run(metrics):
                                        "tests_failed", "tests_error", "pass_rate", "code_coverage",
                                        "requirement_coverage", "mutation_score")}
     row["demo_bug"] = os.environ.get("QA_DEMO_BUG") or None
+    row["run_id"] = os.environ.get("QA_RUN_ID") or None
     row["bugs"] = (metrics.get("verifier") or {}).get("bug_application", 0)
     HISTORY.parent.mkdir(exist_ok=True)
     with HISTORY.open("a", encoding="utf-8") as fh:

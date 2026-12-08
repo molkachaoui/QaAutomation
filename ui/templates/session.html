@@ -78,6 +78,7 @@ function renderMessage(m){
   const extra = $('.extra', el);
   if(m.kind === 'cases') loadCases(extra, m.requirement_id);
   if(m.kind === 'tests') loadCode(extra, m.requirement_id);
+  if(m.kind === 'execution' && m.run_id) extra.innerHTML = `<a href="/campagnes/${m.run_id}" style="font-size:.88rem">Voir la campagne ${m.run_id} →</a>`;
   if(m.kind === 'verdicts') extra.innerHTML = renderVerdicts(m.verdicts || []);
   if(m.kind === 'report') loadDrafts(extra);
   if(m.kind === 'error' && m.trace) extra.innerHTML = `<details><summary class="muted">Détail technique</summary><pre class="code">${esc(m.trace)}</pre></details>`;
@@ -113,6 +114,8 @@ function caseCard(req, k, done){
     <div class="row" style="justify-content:space-between"><span><code>${k.id}</code> <span class="pill info">${esc(k.type)}</span> <span class="pill na">${esc(k.priority)}</span></span>
       <span class="pill ${tone}">${lab}</span></div>
     <div class="ctitle">${esc(k.title)}</div>
+    ${k.description ? `<div style="font-size:.88rem">${esc(k.description)}</div>` : ''}
+    ${k.test_data && Object.keys(k.test_data).length ? `<div class="tdata">${Object.entries(k.test_data).map(([a, b]) => `<span><b>${esc(a)}</b> ${esc(String(b))}</span>`).join('')}</div>` : ''}
     <ol class="st">${steps}</ol>
     <div class="muted" style="font-size:.86rem">Attendu : ${esc(k.expected_result)}</div>
     ${st === 'rejected' ? `<div class="muted" style="font-size:.84rem">Motif : ${esc(k.review.reason)}</div>` : ''}
@@ -128,9 +131,11 @@ function editForm(btn, req, id){
   const slot = $('.form-slot', cardOf(btn));
   slot.innerHTML = `<div class="form">
     <label>Titre<input type="text" name="title" value="${esc(k.title)}"></label>
-    <div class="row"><label>Type<select name="type">${['positive','negative','boundary'].map(t => `<option ${t === k.type ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+    <label>Description<input type="text" name="description" value="${esc(k.description || '')}"></label>
+    <div class="row"><label>Type<select name="type">${['positive','negative','boundary','validation'].map(t => `<option ${t === k.type ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       <label>Priorité<select name="priority">${['high','medium','low'].map(t => `<option ${t === k.priority ? 'selected' : ''}>${t}</option>`).join('')}</select></label></div>
     <label>Préconditions<input type="text" name="preconditions" value="${esc(k.preconditions)}"></label>
+    <label>Données de test (une par ligne : clé : valeur)<textarea name="test_data" rows="${Object.keys(k.test_data || {}).length + 1}">${esc(Object.entries(k.test_data || {}).map(([a, b]) => `${a} : ${b}`).join('\n'))}</textarea></label>
     <label>Étapes (une par ligne : action => attendu)<textarea name="steps" rows="${(k.steps || []).length + 1}">${esc((k.steps || []).map(s => `${s.action} => ${s.expected}`).join('\n'))}</textarea></label>
     <label>Résultat attendu<input type="text" name="expected_result" value="${esc(k.expected_result)}"></label>
     <button class="primary sm">Enregistrer la modification</button></div>`;

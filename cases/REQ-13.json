@@ -4,9 +4,13 @@
     {
       "id": "TC-REQ-13-01",
       "title": "Historique complet des emprunts",
+      "description": "Vérifier que l'historique d'un membre contient tous ses emprunts, retournés et actifs.",
       "type": "positive",
       "priority": "medium",
       "preconditions": "Membre avec 1 emprunt retourné et 1 actif",
+      "test_data": {
+        "emprunts": "1 retourné, 1 actif"
+      },
       "steps": [
         {
           "action": "GET /members/{id}/loans",
@@ -18,9 +22,14 @@
     {
       "id": "TC-REQ-13-02",
       "title": "Historique filtré sur les emprunts actifs",
+      "description": "Vérifier que active=true ne renvoie que les emprunts non retournés.",
       "type": "positive",
       "priority": "medium",
       "preconditions": "Membre avec 1 emprunt retourné et 1 actif",
+      "test_data": {
+        "active": "true",
+        "emprunts": "1 retourné, 1 actif"
+      },
       "steps": [
         {
           "action": "GET /members/{id}/loans?active=true",
@@ -32,9 +41,13 @@
     {
       "id": "TC-REQ-13-03",
       "title": "Historique d'un membre inexistant",
+      "description": "Vérifier que l'historique d'un membre inexistant renvoie 404.",
       "type": "negative",
       "priority": "low",
       "preconditions": "Aucune",
+      "test_data": {
+        "member_id": 999999999
+      },
       "steps": [
         {
           "action": "GET /members/999999999/loans",
@@ -46,9 +59,13 @@
     {
       "id": "TC-REQ-13-04",
       "title": "Consulter un emprunt",
+      "description": "Vérifier que la consultation d'un emprunt renvoie ses dates et son statut.",
       "type": "positive",
       "priority": "low",
       "preconditions": "Un emprunt existe",
+      "test_data": {
+        "emprunt": "créé avant le test"
+      },
       "steps": [
         {
           "action": "GET /loans/{id}",

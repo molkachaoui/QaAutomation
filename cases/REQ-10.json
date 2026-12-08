@@ -4,9 +4,13 @@
     {
       "id": "TC-REQ-10-01",
       "title": "Le 3e emprunt est accepté",
+      "description": "Vérifier qu'un membre peut avoir jusqu'à 3 emprunts actifs.",
       "type": "boundary",
       "priority": "high",
       "preconditions": "Un membre avec 2 emprunts actifs",
+      "test_data": {
+        "emprunts actifs avant": 2
+      },
       "steps": [
         {
           "action": "POST /loans",
@@ -18,9 +22,13 @@
     {
       "id": "TC-REQ-10-02",
       "title": "Le 4e emprunt est refusé",
+      "description": "Vérifier qu'un 4e emprunt actif est refusé (409).",
       "type": "boundary",
       "priority": "high",
       "preconditions": "Un membre avec 3 emprunts actifs",
+      "test_data": {
+        "emprunts actifs avant": 3
+      },
       "steps": [
         {
           "action": "POST /loans",
@@ -32,9 +40,14 @@
     {
       "id": "TC-REQ-10-03",
       "title": "Emprunt possible après un retour",
+      "description": "Vérifier qu'après un retour, un membre à la limite peut emprunter de nouveau.",
       "type": "positive",
       "priority": "medium",
       "preconditions": "Un membre avec 3 emprunts actifs",
+      "test_data": {
+        "emprunts actifs avant": 3,
+        "retours": 1
+      },
       "steps": [
         {
           "action": "POST /loans/{id}/return",

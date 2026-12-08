@@ -10,7 +10,7 @@ from .base import Agent
 
 class Analyst(Agent):
     name = "analyst"
-    template = "analyst.v1"
+    template = "analyst.v2"
 
     def examples(self, req_id, req_text, k=4):
         """RAG : cas validés d'AUTRES exigences les plus proches de celle-ci."""
@@ -34,10 +34,11 @@ class Analyst(Agent):
         hits = self.examples(req_id, req_text)
         examples = "\n".join(
             json.dumps({"exigence": r["requirement_id"], **{k: r["case"][k] for k in
-                        ("title", "type", "steps", "expected_result")}}, ensure_ascii=False)
+                        ("title", "description", "type", "test_data", "steps", "expected_result")
+                        if k in r["case"]}}, ensure_ascii=False)
             for _, r in hits) or "Aucun cas validé pour l'instant."
         data = self.ask_json(
-            req_id, lambda d: validate_cases(req_id, d),
+            req_id, lambda d: validate_cases(req_id, d, strict=True),
             api_contract=self.contract(), requirement_id=req_id, requirement=req_text,
             examples=examples, feedback=self.feedback(req_id))
         rag_ids = [{"case": r["case"]["id"], "score": s} for s, r in hits]

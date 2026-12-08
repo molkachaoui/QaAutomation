@@ -16,7 +16,35 @@ from . import memory
 PROPOSED_DIR = CASES_DIR / "proposed"
 PROPOSED_TESTS_DIR = TESTS_DIR.parent.parent / "tests_proposed"
 REVIEW_STATES = ("pending", "accepted", "modified", "rejected")
-EDITABLE = ("title", "type", "priority", "preconditions", "expected_result", "steps")
+EDITABLE = ("title", "description", "type", "priority", "preconditions", "test_data", "expected_result", "steps")
+CASE_TYPES = ("positive", "negative", "boundary", "validation")
+
+
+def parse_test_data(text):
+    """Une donnée par ligne : « clé : valeur »."""
+    data = {}
+    for line in (text or "").splitlines():
+        if line.strip():
+            key, sep, value = line.partition(":")
+            data[key.strip() if sep else f"donnée {len(data) + 1}"] = (value if sep else key).strip()
+    return data
+
+
+def test_data_text(data):
+    return "\n".join(f"{k} : {v}" for k, v in (data or {}).items())
+
+
+def automated_case_ids():
+    """Cas reliés à au moins un test APPROUVÉ (marqueur @pytest.mark.case dans tests/generated)."""
+    import re
+    ids = set()
+    for path in TESTS_DIR.glob("test_req_*.py"):
+        ids.update(re.findall(r'mark\.case\(\s*["\']([^"\']+)["\']', path.read_text(encoding="utf-8")))
+    return ids
+
+
+def automation_status(case_id, automated=None):
+    return "Automatisé" if case_id in (automated if automated is not None else automated_case_ids()) else "Non automatisé"
 
 
 def _read(path, default=None):

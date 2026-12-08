@@ -5,7 +5,8 @@ Ce dossier rend la partie « IA » du pipeline traçable et reproductible.
 | Élément | Rôle |
 |---|---|
 | `templates/orchestrator.v1.md` | Agent Orchestrateur : message libre du testeur dans le chat → action du flux (JSON) |
-| `templates/analyst.v1.md` | Agent Analyste : exigence + exemples RAG + retours humains → cas proposés (JSON) |
+| `templates/analyst.v1.md` | Agent Analyste, version 1 (conservée pour la traçabilité des anciens appels) |
+| `templates/analyst.v2.md` | Agent Analyste : exigence + exemples RAG + retours humains → cas proposés (JSON) avec description, données de test et type « validation » |
 | `templates/test_writer.v1.md` | Agent Générateur : cas validés + leçons de la mémoire → fichier pytest |
 | `templates/verifier.v1.md` | Agent Vérificateur : test en échec → `bug_application` / `test_incorrect` / `indetermine` (JSON) |
 | `templates/reporter.v1.md` | Agent Rapporteur : métriques et verdicts → synthèses pour développeurs et QA (JSON) |

@@ -4,9 +4,13 @@
     {
       "id": "TC-REQ-03-01",
       "title": "ISBN de 13 chiffres accepté",
+      "description": "Vérifier qu'un ISBN composé d'exactement 13 chiffres est accepté.",
       "type": "positive",
       "priority": "high",
       "preconditions": "Aucune",
+      "test_data": {
+        "isbn": "ISBN unique généré (13 chiffres)"
+      },
       "steps": [
         {
           "action": "POST /books avec un ISBN de 13 chiffres",
@@ -18,9 +22,13 @@
     {
       "id": "TC-REQ-03-02",
       "title": "ISBN de 12 ou 14 chiffres refusé",
+      "description": "Vérifier qu'un ISBN de 12 ou 14 chiffres est refusé avec 400.",
       "type": "boundary",
       "priority": "high",
       "preconditions": "Aucune",
+      "test_data": {
+        "isbn": "978207040850 puis 97820704085041"
+      },
       "steps": [
         {
           "action": "POST /books avec un ISBN de 12 chiffres",
@@ -36,9 +44,13 @@
     {
       "id": "TC-REQ-03-03",
       "title": "ISBN contenant des lettres ou tirets refusé",
-      "type": "negative",
+      "description": "Vérifier qu'un ISBN contenant des lettres ou des tirets est refusé avec 400.",
+      "type": "validation",
       "priority": "medium",
       "preconditions": "Aucune",
+      "test_data": {
+        "isbn": "'978-2-07-04' puis '97820704085AB'"
+      },
       "steps": [
         {
           "action": "POST /books avec isbn='978-2-07-04'",
@@ -54,9 +66,13 @@
     {
       "id": "TC-REQ-03-04",
       "title": "ISBN fourni comme nombre JSON refusé",
-      "type": "negative",
+      "description": "Vérifier qu'un ISBN envoyé comme nombre JSON (et non comme chaîne) est refusé.",
+      "type": "validation",
       "priority": "low",
       "preconditions": "Aucune",
+      "test_data": {
+        "isbn": "9782070408504 (nombre)"
+      },
       "steps": [
         {
           "action": "POST /books avec isbn=9782070408504 (nombre)",
@@ -68,9 +84,13 @@
     {
       "id": "TC-REQ-03-05",
       "title": "ISBN dupliqué à la création",
+      "description": "Vérifier qu'on ne peut pas créer un second livre avec un ISBN déjà utilisé (409).",
       "type": "negative",
       "priority": "high",
       "preconditions": "Un livre existe avec l'ISBN X",
+      "test_data": {
+        "isbn": "ISBN du livre existant"
+      },
       "steps": [
         {
           "action": "POST /books avec l'ISBN X",
@@ -82,9 +102,14 @@
     {
       "id": "TC-REQ-03-06",
       "title": "ISBN dupliqué à la modification",
+      "description": "Vérifier qu'on ne peut pas modifier un livre avec l'ISBN d'un autre livre (409).",
       "type": "negative",
       "priority": "medium",
       "preconditions": "Deux livres A et B existent",
+      "test_data": {
+        "livres": "A et B",
+        "isbn envoyé pour B": "ISBN de A"
+      },
       "steps": [
         {
           "action": "PUT /books/{B} avec l'ISBN de A",

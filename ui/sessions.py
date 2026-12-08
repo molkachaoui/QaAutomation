@@ -207,28 +207,28 @@ def _generate(sid, req_ids):
 
 
 def _execute(sid, req_ids, demo_bug=False):
-    """Exécute toute la suite (métriques cohérentes) et résume les exigences de la discussion."""
-    from agents.verifier import Verifier
-    env = {**os.environ, "PYTHONIOENCODING": "utf-8", **({"QA_DEMO_BUG": "fee_cap"} if demo_bug else {})}
-    say(sid, "executor", "pytest tests --cov=app" + (" (bug injecté : plafond de 20 € supprimé)" if demo_bug else ""))
-    proc = subprocess.run([sys.executable, "-m", "pytest", "tests", "-q", "-p", "no:cacheprovider",
-                           "--cov=app", "--cov-branch", "--cov-report=json:reports/coverage.json"],
-                          cwd=ROOT, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
-    summary = next((line for line in reversed(proc.stdout.splitlines()) if " in " in line and
-                    ("passed" in line or "failed" in line)), "(aucun résultat)")
+    """Nouvelle campagne RUN-XXX : instantané, toute la suite (métriques cohérentes), Vérificateur."""
+    from pipeline import campaign
+    say(sid, "executor", "Nouvelle campagne : instantané des exigences, des cas validés et du code approuvé, "
+                         "puis pytest --cov=app" + (" (bug injecté : plafond de 20 € supprimé)" if demo_bug else ""))
+    meta = campaign.run(label=f"Discussion « {get(sid)['title']} »", demo_bug=demo_bug, log=lambda _m: None)
+    t = meta["totals"]
+    if meta["status"] == "infra_error":
+        say(sid, "executor", f"{meta['run_id']} : erreur d'infrastructure (pytest code {meta['pytest_returncode']}), "
+                             "ce n'est pas un échec fonctionnel.", kind="error", trace=meta.get("pytest_output_tail", ""))
+        return
     results = _read(REPORTS_DIR / "results.json", {"tests": []})["tests"]
-    mine = [t for t in results if any(c[3:9] in req_ids for c in t["cases"])]  # TC-REQ-11-04
-    ok = sum(t["outcome"] == "passed" for t in mine)
-    say(sid, "executor", f"Suite complète : {summary.strip('= ')}. Exigences de la discussion "
-                         f"({', '.join(req_ids)}) : {ok}/{len(mine)} tests réussis.",
-        kind="execution", returncode=proc.returncode)
-    out = Verifier().run()
-    s = out["summary"]
-    say(sid, "verifier", f"{out['failed_tests']} échec(s) analysé(s) : {s['bug_application']} bug(s) de "
-                         f"l'application, {s['test_incorrect']} test(s) incorrect(s), {s['indetermine']} "
-                         "indéterminé(s).", kind="verdicts", verdicts=out["verdicts"])
-    subprocess.run([sys.executable, "-m", "pipeline.report"], cwd=ROOT, capture_output=True,
-                   env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+    mine = [x for x in results if any(c[3:9] in req_ids for c in x["cases"])]  # TC-REQ-11-04
+    ok = sum(x["outcome"] == "passed" for x in mine)
+    say(sid, "executor", f"Campagne {meta['run_id']} : {t['passed']}/{t['total']} tests réussis en {meta['duration_s']} s. "
+                         f"Exigences de la discussion ({', '.join(req_ids)}) : {ok}/{len(mine)} tests réussis.",
+        kind="execution", run_id=meta["run_id"])
+    out = _read(campaign.EXEC_DIR / meta["run_id"] / "ai_analysis.json", {"summary": {}, "verdicts": [], "failed_tests": 0})
+    s = out["summary"] or {}
+    say(sid, "verifier", f"{out.get('failed_tests', 0)} échec(s) analysé(s) : {s.get('bug_application', 0)} bug(s) de "
+                         f"l'application, {s.get('test_incorrect', 0)} test(s) incorrect(s), {s.get('indetermine', 0)} "
+                         "indéterminé(s). Le verdict réussi/échoué vient de pytest, l'IA ne fait qu'interpréter.",
+        kind="verdicts", verdicts=out.get("verdicts", []))
 
 
 def _report(sid, feedback=""):

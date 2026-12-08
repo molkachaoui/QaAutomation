@@ -46,3 +46,13 @@ liste blanche d'imports. Le relecteur approuve, corrige ou rejette le code (chat
 ou `python -m agents approve-tests`) ; la collecte pytest, qui importe le module, n'a lieu qu'après
 cette approbation. Décisions et motifs de rejet sont gardés en mémoire (decisions, ai_errors).
 
+## 11. Champs des cas, export Testiny, campagnes reproductibles (2026-12-08)
+
+Alignement sur le cahier des charges du binôme. Prompt analyst.v2 (v1 conservé) : description,
+données de test (objet clé -> valeur), type « validation », consignes contre l'invention de
+fonctionnalités et les doublons ; validation JSON stricte associée. Les 62 cas de référence ont
+été complétés à la main pendant la conception (description, données de test relevées dans le code
+des tests ; 8 cas de format d'entrée reclassés « validation »). Export CSV Testiny écrit d'après la
+documentation officielle de l'import CSV (aucun point d'accès d'API supposé). Campagnes RUN-XXX :
+instantané immuable, exécution sur la copie figée, rejeu sans IA, comparaison test par test.
+

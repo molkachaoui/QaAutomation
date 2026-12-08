@@ -4,9 +4,14 @@
     {
       "id": "TC-REQ-08-01",
       "title": "Emprunt valide avec date d'échéance à J+14",
+      "description": "Vérifier qu'un emprunt valide est créé avec une échéance 14 jours après la date d'emprunt.",
       "type": "positive",
       "priority": "high",
       "preconditions": "Un livre disponible et un membre",
+      "test_data": {
+        "borrowed_at": "2026-01-10",
+        "due_at attendu": "2026-01-24"
+      },
       "steps": [
         {
           "action": "POST /loans avec borrowed_at='2026-01-10'",
@@ -18,9 +23,14 @@
     {
       "id": "TC-REQ-08-02",
       "title": "L'emprunt met à jour les compteurs",
+      "description": "Vérifier que l'emprunt diminue de 1 le nombre d'exemplaires disponibles.",
       "type": "positive",
       "priority": "high",
       "preconditions": "Un livre à 2 exemplaires et un membre",
+      "test_data": {
+        "total_copies": 2,
+        "available_copies attendu": 1
+      },
       "steps": [
         {
           "action": "POST /loans",
@@ -40,9 +50,13 @@
     {
       "id": "TC-REQ-08-03",
       "title": "Identifiants non entiers refusés",
-      "type": "negative",
+      "description": "Vérifier que book_id et member_id doivent être des entiers.",
+      "type": "validation",
       "priority": "medium",
       "preconditions": "Aucune",
+      "test_data": {
+        "book_id": "'1' (chaîne)"
+      },
       "steps": [
         {
           "action": "POST /loans avec book_id='1'",
@@ -58,9 +72,13 @@
     {
       "id": "TC-REQ-08-04",
       "title": "Date d'emprunt invalide refusée",
-      "type": "negative",
+      "description": "Vérifier qu'une date d'emprunt qui n'est pas au format ISO est refusée.",
+      "type": "validation",
       "priority": "medium",
       "preconditions": "Un livre et un membre",
+      "test_data": {
+        "borrowed_at": "10/01/2026"
+      },
       "steps": [
         {
           "action": "POST /loans avec borrowed_at='10/01/2026'",
@@ -72,9 +90,13 @@
     {
       "id": "TC-REQ-08-05",
       "title": "Livre ou membre inexistant",
+      "description": "Vérifier qu'un emprunt sur un livre ou un membre inexistant renvoie 404.",
       "type": "negative",
       "priority": "high",
       "preconditions": "Un livre et un membre existent",
+      "test_data": {
+        "book_id": 999999999
+      },
       "steps": [
         {
           "action": "POST /loans avec book_id inexistant",

@@ -4,9 +4,14 @@
     {
       "id": "TC-REQ-01-01",
       "title": "Le point de santé répond OK",
+      "description": "Vérifier que l'API répond 200 avec {\"status\": \"ok\"} sur le point de santé.",
       "type": "positive",
       "priority": "high",
       "preconditions": "API démarrée",
+      "test_data": {
+        "méthode": "GET",
+        "chemin": "/health"
+      },
       "steps": [
         {
           "action": "GET /health",
@@ -18,9 +23,14 @@
     {
       "id": "TC-REQ-01-02",
       "title": "Une méthode non autorisée sur /health est refusée",
+      "description": "Vérifier qu'une méthode autre que GET sur /health renvoie 405.",
       "type": "negative",
       "priority": "low",
       "preconditions": "API démarrée",
+      "test_data": {
+        "méthode": "POST",
+        "chemin": "/health"
+      },
       "steps": [
         {
           "action": "POST /health",

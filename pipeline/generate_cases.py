@@ -12,12 +12,15 @@ from . import llm
 from .common import (API_CONTRACT, CASES_DIR, call_llm, extract_json, load_dotenv,
                      load_template, requirements)
 
-VALID_TYPES = {"positive", "negative", "boundary"}
+VALID_TYPES = {"positive", "negative", "boundary", "validation"}
 VALID_PRIORITIES = {"high", "medium", "low"}
 
 
-def validate_cases(req_id, data):
-    """Vérifie la structure produite par le LLM ; lève ValueError si invalide."""
+def validate_cases(req_id, data, strict=False):
+    """Vérifie la structure produite par le LLM ; lève ValueError si invalide.
+
+    strict : exige aussi description et test_data (prompt analyst.v2 et suivants).
+    """
     if data.get("requirement_id") != req_id:
         raise ValueError(f"requirement_id attendu {req_id}")
     cases = data.get("cases")
@@ -35,6 +38,13 @@ def validate_cases(req_id, data):
             raise ValueError(f"{case['id']} : type/priorité invalide")
         if not case["steps"] or not all("action" in s and "expected" in s for s in case["steps"]):
             raise ValueError(f"{case['id']} : étapes invalides")
+        if not str(case.get("expected_result", "")).strip():
+            raise ValueError(f"{case['id']} : résultat attendu vide")
+        if strict:
+            if not str(case.get("description", "")).strip():
+                raise ValueError(f"{case['id']} : champ 'description' manquant")
+            if not isinstance(case.get("test_data"), dict):
+                raise ValueError(f"{case['id']} : 'test_data' doit être un objet clé -> valeur")
     return data
 
 

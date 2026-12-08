@@ -4,9 +4,15 @@
     {
       "id": "TC-REQ-11-01",
       "title": "Retour à la date d'échéance sans pénalité",
+      "description": "Vérifier qu'un retour à la date d'échéance n'entraîne aucune pénalité.",
       "type": "boundary",
       "priority": "high",
       "preconditions": "Emprunt du 2026-01-01 (échéance 2026-01-15)",
+      "test_data": {
+        "borrowed_at": "2026-01-01",
+        "returned_at": "2026-01-15",
+        "late_fee attendu": 0
+      },
       "steps": [
         {
           "action": "POST /loans/{id}/return avec returned_at='2026-01-15'",
@@ -18,9 +24,15 @@
     {
       "id": "TC-REQ-11-02",
       "title": "Retour avec 1 jour de retard",
+      "description": "Vérifier qu'un jour de retard coûte 0,50 €.",
       "type": "boundary",
       "priority": "high",
       "preconditions": "Emprunt du 2026-01-01",
+      "test_data": {
+        "borrowed_at": "2026-01-01",
+        "returned_at": "2026-01-16",
+        "late_fee attendu": 0.5
+      },
       "steps": [
         {
           "action": "POST /loans/{id}/return avec returned_at='2026-01-16'",
@@ -32,9 +44,15 @@
     {
       "id": "TC-REQ-11-03",
       "title": "Retour avec 10 jours de retard",
+      "description": "Vérifier que 10 jours de retard coûtent 5,00 € et s'ajoutent aux pénalités du membre.",
       "type": "positive",
       "priority": "high",
       "preconditions": "Emprunt du 2026-01-01",
+      "test_data": {
+        "borrowed_at": "2026-01-01",
+        "returned_at": "2026-01-25",
+        "late_fee attendu": 5.0
+      },
       "steps": [
         {
           "action": "POST /loans/{id}/return avec returned_at='2026-01-25'",
@@ -46,9 +64,16 @@
     {
       "id": "TC-REQ-11-04",
       "title": "Pénalité plafonnée à 20 €",
+      "description": "Vérifier que la pénalité est plafonnée à 20,00 € par emprunt.",
       "type": "boundary",
       "priority": "high",
       "preconditions": "Emprunt du 2026-01-01",
+      "test_data": {
+        "borrowed_at": "2026-01-01",
+        "returned_at": "2026-03-16",
+        "jours de retard": 60,
+        "late_fee attendu": 20.0
+      },
       "steps": [
         {
           "action": "POST /loans/{id}/return avec returned_at='2026-03-16' (60 jours de retard)",
@@ -60,9 +85,13 @@
     {
       "id": "TC-REQ-11-05",
       "title": "Double retour refusé",
+      "description": "Vérifier qu'un emprunt déjà retourné ne peut pas être retourné une seconde fois (409).",
       "type": "negative",
       "priority": "high",
       "preconditions": "Emprunt déjà retourné",
+      "test_data": {
+        "emprunt": "déjà retourné"
+      },
       "steps": [
         {
           "action": "POST /loans/{id}/return",
@@ -74,9 +103,13 @@
     {
       "id": "TC-REQ-11-06",
       "title": "Retour d'un emprunt inexistant",
+      "description": "Vérifier que le retour d'un emprunt inexistant renvoie 404.",
       "type": "negative",
       "priority": "medium",
       "preconditions": "Aucune",
+      "test_data": {
+        "loan_id": 999999999
+      },
       "steps": [
         {
           "action": "POST /loans/999999999/return",
@@ -88,9 +121,14 @@
     {
       "id": "TC-REQ-11-07",
       "title": "Date de retour antérieure à la date d'emprunt",
+      "description": "Vérifier qu'une date de retour antérieure à la date d'emprunt est refusée (400).",
       "type": "negative",
       "priority": "medium",
       "preconditions": "Emprunt du 2026-01-10",
+      "test_data": {
+        "borrowed_at": "2026-01-10",
+        "returned_at": "2026-01-09"
+      },
       "steps": [
         {
           "action": "POST /loans/{id}/return avec returned_at='2026-01-09'",

@@ -1,0 +1,44 @@
+{% extends "base.html" %}{% block title %}Campagnes{% endblock %}
+{% block content %}
+{% if running %}<meta http-equiv="refresh" content="3">{% endif %}
+<h1>Campagnes de test</h1>
+<p class="sub">Chaque exécution est une campagne immuable <code>RUN-XXX</code> : copie figée des exigences, des cas validés et du code de test approuvé,
+résultats de pytest, analyse IA des échecs, commit Git, versions de Python, des dépendances, du modèle et des prompts.
+<b>Rejouer</b> relance exactement les mêmes tests sans appeler l'IA ; régénérer des cas ou des tests est une opération séparée.</p>
+
+{% if running %}<div class="flash ok"><span class="spin" style="display:inline-block"></span> {{ running.what|capitalize }} en cours… la page se met à jour toute seule.</div>{% endif %}
+
+<div class="grid two" style="margin-bottom:18px">
+  <form class="card" method="post" action="/campagnes">
+    <h2 style="margin-top:0">Lancer une campagne</h2>
+    <label style="display:block;margin-bottom:8px">Libellé (facultatif)<input type="text" name="label" placeholder="ex. Démo soutenance"></label>
+    <label class="row" style="gap:8px;margin-bottom:12px"><input type="checkbox" name="demo_bug" value="1"> Injecter le bug de démonstration (plafond de 20 € des pénalités supprimé)</label>
+    <button class="primary" {{ 'disabled' if running }}>▶ Lancer les tests</button>
+  </form>
+  <form class="card" method="get" action="/campagnes/comparer">
+    <h2 style="margin-top:0">Comparer deux campagnes</h2>
+    <div class="row" style="flex-wrap:wrap">
+      <label>Référence <select name="a">{% for r in runs %}<option {{ 'selected' if loop.index == 2 }}>{{ r.id }}</option>{% endfor %}</select></label>
+      <label>Nouvelle <select name="b">{% for r in runs %}<option>{{ r.id }}</option>{% endfor %}</select></label>
+    </div>
+    <button style="margin-top:12px" {{ 'disabled' if runs|length < 2 }}>Comparer test par test</button>
+  </form>
+</div>
+
+<div class="card" style="padding:0"><div class="tscroll"><table class="mini">
+<thead><tr><th>Campagne</th><th>Date</th><th>Type</th><th class="r">Réussis</th><th class="r">Échecs</th><th class="r">Taux</th><th>Analyse IA</th><th>Commit</th><th class="r">Durée</th><th></th></tr></thead><tbody>
+{% for r in runs %}{% set t = r.totals or {} %}
+<tr>
+  <td><a href="/campagnes/{{ r.id }}"><b>{{ r.id }}</b></a>{% if r.label %}<div class="muted small">{{ r.label }}</div>{% endif %}</td>
+  <td>{{ (r.started_at or '')[:16].replace('T', ' ') }}</td>
+  <td>{% if r.kind == 'replay' %}<span class="pill info">rejeu de {{ r.replay_of }}</span>{% else %}<span class="pill na">exécution</span>{% endif %}
+      {% if r.demo_bug %}<span class="pill warn">bug injecté</span>{% endif %}</td>
+  <td class="r">{{ t.passed }}/{{ t.total }}</td><td class="r">{{ (t.failed or 0) + (t.error or 0) }}</td>
+  <td class="r">{{ t.pass_rate if t.pass_rate is not none else '—' }} %</td>
+  <td class="small">{% if r.status == 'infra_error' %}<span class="pill ko">erreur d'infrastructure</span>{% elif r.ai_summary %}{{ r.ai_summary.bug_application }} bug · {{ r.ai_summary.test_incorrect }} test faux{% else %}—{% endif %}</td>
+  <td><code>{{ (r.git or {}).commit or '—' }}</code></td><td class="r">{{ r.duration_s }} s</td>
+  <td><form method="post" action="/campagnes/{{ r.id }}/rejouer"><button class="sm" {{ 'disabled' if running }}>↻ Rejouer</button></form></td>
+</tr>
+{% else %}<tr><td colspan="10" class="muted" style="padding:20px;text-align:center">Aucune campagne : lance la première ci-dessus.</td></tr>{% endfor %}
+</tbody></table></div></div>
+{% endblock %}

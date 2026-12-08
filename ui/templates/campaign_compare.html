@@ -1,0 +1,32 @@
+{% extends "base.html" %}{% block title %}Comparaison{% endblock %}
+{% block content %}
+<p class="sub"><a href="/campagnes">← Campagnes</a></p>
+<h1>{{ c.a.id }} → {{ c.b.id }}</h1>
+<p class="sub">Référence {{ c.a.id }} ({{ (c.a.started_at or '')[:16].replace('T', ' ') }}, {{ c.a.totals.passed }}/{{ c.a.totals.total }})
+ · nouvelle {{ c.b.id }} ({{ (c.b.started_at or '')[:16].replace('T', ' ') }}, {{ c.b.totals.passed }}/{{ c.b.totals.total }}){% if c.b.replay_of == c.a.id %} · <b>rejeu</b>{% endif %}.</p>
+
+<div class="kpis">
+  {% for k, label in [('identique', 'Identiques'), ('corrigé', 'Corrigés'), ('régression', 'Régressions'), ('changé', 'Autres changements'), ('nouveau', 'Nouveaux'), ('supprimé', 'Supprimés')] %}
+  <div class="kpi {{ 'alert' if k == 'régression' and c.count[k] }}"><span>{{ label }}</span><b>{{ c.count[k] }}</b></div>{% endfor %}
+</div>
+
+<div class="card" style="margin-bottom:16px"><b>Mêmes entrées ?</b>
+  {% for k, label in [('requirements', 'exigences'), ('cases', 'cas validés'), ('tests', 'code de test')] %}
+  <span class="pill {{ 'ok' if c.same_inputs[k] else 'warn' }}" style="margin-left:6px">{{ '✓' if c.same_inputs[k] else '≠' }} {{ label }}</span>{% endfor %}
+  <span class="pill {{ 'ok' if c.a.demo_bug == c.b.demo_bug else 'warn' }}" style="margin-left:6px">{{ '✓ même configuration' if c.a.demo_bug == c.b.demo_bug else '≠ bug injecté dans une seule' }}</span>
+  <span class="pill {{ 'ok' if (c.a.git or {}).commit == (c.b.git or {}).commit else 'warn' }}" style="margin-left:6px">{{ '✓ même commit' if (c.a.git or {}).commit == (c.b.git or {}).commit else '≠ commit différent' }}</span>
+</div>
+
+<div class="card" style="padding:0"><div class="tscroll"><table class="mini">
+<thead><tr><th>Test</th><th>Cas</th><th>{{ c.a.id }}</th><th>{{ c.b.id }}</th><th>Évolution</th></tr></thead><tbody>
+{% for r in c.rows if r.state != 'identique' %}<tr>
+  <td><code>{{ r.test }}</code><div class="muted small">{{ r.file }}</div>{% if r.state == 'régression' and r.message %}<div class="muted small" style="white-space:pre-wrap">{{ r.message[-200:] }}</div>{% endif %}</td>
+  <td class="small">{{ r.cases|join(', ') }}</td>
+  <td><span class="stt {{ 'ok' if r.a == 'passed' else ('na' if not r.a else 'ko') }}">{{ r.a or '—' }}</span></td>
+  <td><span class="stt {{ 'ok' if r.b == 'passed' else ('na' if not r.b else 'ko') }}">{{ r.b or '—' }}</span></td>
+  <td><span class="pill {{ {'régression': 'ko', 'corrigé': 'ok', 'identique': 'na'}.get(r.state, 'warn') }}">{{ r.state }}</span></td></tr>
+{% else %}<tr><td colspan="5" class="muted" style="padding:16px;text-align:center">Aucune différence : les deux campagnes donnent exactement les mêmes résultats.</td></tr>{% endfor %}
+</tbody></table></div></div>
+<details class="case" style="margin-top:14px"><summary>{{ c.count['identique'] }} tests identiques</summary>
+<div class="tscroll"><table class="mini"><tbody>{% for r in c.rows if r.state == 'identique' %}<tr><td><code>{{ r.test }}</code></td><td class="small">{{ r.file }}</td><td class="small">{{ r.cases|join(', ') }}</td><td><span class="stt {{ 'ok' if r.b == 'passed' else 'ko' }}">{{ r.b }}</span></td></tr>{% endfor %}</tbody></table></div></details>
+{% endblock %}

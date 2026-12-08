@@ -9,7 +9,7 @@ from pipeline.common import CASES_DIR, PROMPT_LOG, REPORTS_DIR, ROOT
 HISTORY = ROOT / "memory" / "run_history.jsonl"
 
 PRIORITIES = [("high", "Haute"), ("medium", "Moyenne"), ("low", "Basse")]
-TYPES = [("positive", "Passant"), ("negative", "Non passant"), ("boundary", "Limite"), ("security", "Sécurité")]
+TYPES = [("positive", "Passant"), ("negative", "Non passant"), ("boundary", "Limite"), ("validation", "Validation")]
 
 
 def _load(path, default=None):
@@ -31,7 +31,15 @@ def _jsonl(path):
 
 
 def history(limit=12):
-    """Dernières exécutions. Sans historique, on part de la dernière exécution connue."""
+    """Dernières campagnes RUN-XXX ; à défaut l'historique simple, puis la dernière exécution connue."""
+    from pipeline import campaign
+    runs = list(reversed(campaign.listing()))
+    if runs:
+        return [{"generated_at": r.get("started_at"), "run_id": r["id"], "tests_total": r["totals"]["total"],
+                 "tests_passed": r["totals"]["passed"], "tests_failed": r["totals"]["failed"],
+                 "tests_error": r["totals"]["error"], "pass_rate": r["totals"]["pass_rate"],
+                 "bugs": (r.get("ai_summary") or {}).get("bug_application", 0), "demo_bug": r.get("demo_bug"),
+                 "replay_of": r.get("replay_of")} for r in runs[-limit:]]
     rows = _jsonl(HISTORY)
     if not rows:
         m = _load(REPORTS_DIR / "metrics.json")
@@ -41,6 +49,12 @@ def history(limit=12):
                      "tests_error": m.get("tests_error"), "pass_rate": m.get("pass_rate"),
                      "code_coverage": m.get("code_coverage"), "bugs": 0, "demo_bug": None}]
     return rows[-limit:]
+
+
+def _campaigns():
+    from pipeline import campaign
+    runs = campaign.listing()
+    return {"count": len(runs), "last": runs[0] if runs else None, "recent": runs[:6]}
 
 
 def data(req_filter=None):
@@ -125,6 +139,7 @@ def data(req_filter=None):
                 "models": sorted({c.get("model") for c in calls if c.get("model")})},
         "memory": {"cases": len(memory.validated_cases()), "errors": len(memory.ai_errors())},
         "generated_at": metrics.get("generated_at"),
+        "campaigns": _campaigns(),
     }
 
 
@@ -165,7 +180,8 @@ def line(history, width=520, height=170, pad=(34, 12, 26, 12)):
         y = top + ph * (1 - rate / 100)
         pts.append({"x": round(x, 1), "y": round(y, 1), "rate": rate, "bug": bool(h.get("bugs")),
                     "demo": h.get("demo_bug"), "date": (h.get("generated_at") or "")[:16].replace("T", " "),
-                    "short": (h.get("generated_at") or "")[5:10], "total": h.get("tests_total"),
+                    "short": h["run_id"][4:] if h.get("run_id") else (h.get("generated_at") or "")[5:10],
+                    "run": h.get("run_id"), "replay_of": h.get("replay_of"), "total": h.get("tests_total"),
                     "failed": (h.get("tests_failed") or 0) + (h.get("tests_error") or 0)})
     grid = [{"y": round(top + ph * (1 - v / 100), 1), "v": v} for v in (0, 50, 100)]
     return {"w": width, "h": height, "pts": pts, "grid": grid, "left": left, "right": width - right,

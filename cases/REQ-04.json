@@ -4,9 +4,13 @@
     {
       "id": "TC-REQ-04-01",
       "title": "Valeurs limites 1 et 50 acceptées",
+      "description": "Vérifier que les valeurs limites 1 et 50 du nombre d'exemplaires sont acceptées.",
       "type": "boundary",
       "priority": "high",
       "preconditions": "Aucune",
+      "test_data": {
+        "total_copies": "1 puis 50"
+      },
       "steps": [
         {
           "action": "POST /books avec total_copies=1",
@@ -22,9 +26,13 @@
     {
       "id": "TC-REQ-04-02",
       "title": "Valeurs 0 et 51 refusées",
+      "description": "Vérifier que 0 et 51 exemplaires sont refusés avec 400.",
       "type": "boundary",
       "priority": "high",
       "preconditions": "Aucune",
+      "test_data": {
+        "total_copies": "0 puis 51"
+      },
       "steps": [
         {
           "action": "POST /books avec total_copies=0",
@@ -40,9 +48,13 @@
     {
       "id": "TC-REQ-04-03",
       "title": "Valeurs négative, décimale, chaîne, booléen refusées",
-      "type": "negative",
+      "description": "Vérifier que seuls les entiers sont acceptés pour le nombre d'exemplaires.",
+      "type": "validation",
       "priority": "medium",
       "preconditions": "Aucune",
+      "test_data": {
+        "total_copies": "-1, 2.5, '3', true"
+      },
       "steps": [
         {
           "action": "POST /books avec total_copies=-1, 2.5, '3', true",
@@ -54,9 +66,15 @@
     {
       "id": "TC-REQ-04-04",
       "title": "Réduire total_copies sous le nombre d'emprunts en cours refusé",
+      "description": "Vérifier qu'on ne peut pas réduire total_copies sous le nombre d'emprunts en cours (409).",
       "type": "negative",
       "priority": "high",
       "preconditions": "Livre à 2 exemplaires, 2 emprunts en cours",
+      "test_data": {
+        "total_copies initial": 2,
+        "emprunts en cours": 2,
+        "nouvelle valeur": 1
+      },
       "steps": [
         {
           "action": "PUT /books/{id} avec total_copies=1",
@@ -68,9 +86,15 @@
     {
       "id": "TC-REQ-04-05",
       "title": "Réduire total_copies au nombre d'emprunts en cours accepté",
+      "description": "Vérifier qu'on peut réduire total_copies jusqu'au nombre d'emprunts en cours.",
       "type": "boundary",
       "priority": "medium",
       "preconditions": "Livre à 3 exemplaires, 1 emprunt en cours",
+      "test_data": {
+        "total_copies initial": 3,
+        "emprunts en cours": 1,
+        "nouvelle valeur": 1
+      },
       "steps": [
         {
           "action": "PUT /books/{id} avec total_copies=1",

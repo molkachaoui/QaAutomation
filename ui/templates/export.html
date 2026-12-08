@@ -1,0 +1,59 @@
+{% extends "base.html" %}{% block title %}Export Testiny{% endblock %}
+{% block content %}
+<div class="row" style="justify-content:space-between;flex-wrap:wrap;align-items:flex-start">
+  <div>
+    <h1>Gestion des tests : export vers Testiny</h1>
+    <p class="sub">Seuls les cas <b>validés par un humain</b> sont exportés. Un cas rejeté ou en attente n'est jamais envoyé
+      {% if pending %}({{ pending }} cas proposés sont encore en attente : <a href="/validation">les relire</a>){% endif %}.</p>
+  </div>
+  <a class="btn-new" style="text-decoration:none" href="/gestion-des-tests/testiny.csv">⬇&nbsp; Télécharger le CSV ({{ rows|length }} cas)</a>
+</div>
+
+<div class="grid tiles" style="margin-bottom:18px">
+  <div class="card tile good"><div class="label">Cas prêts à l'export</div><div class="value">{{ rows|length }}</div><div class="hint">contrôles OK</div></div>
+  <div class="card tile {{ 'bad' if skipped else '' }}"><div class="label">Cas écartés</div><div class="value">{{ skipped|length }}</div><div class="hint">champ manquant, doublon, type ou priorité invalide</div></div>
+  <div class="card tile"><div class="label">Automatisés</div><div class="value">{{ rows|selectattr('automation_status', 'equalto', 'Automated')|list|length }}</div><div class="hint">reliés à un test approuvé</div></div>
+  <div class="card tile"><div class="label">Qase (API)</div><div class="value" style="font-size:1.1rem">{{ 'configuré' if qase else 'non configuré' }}</div><div class="hint">export automatique facultatif</div></div>
+</div>
+
+{% if skipped %}<div class="flash ko">{% for s in skipped %}<div><b>{{ s.id }}</b> ({{ s.requirement_id }}) : {{ s.errors|join(' ; ') }}</div>{% endfor %}</div>{% endif %}
+
+<div class="grid two">
+<section class="card">
+  <h2 style="margin-top:0">Importer le fichier dans Testiny</h2>
+  <ol class="howto">
+    <li>Dans Testiny, ouvrir le projet puis la vue <b>Test cases</b>.</li>
+    <li>Menu « ⋯ » au-dessus de la liste des dossiers → <b>Import</b> → <b>CSV</b> → <b>Import from CSV</b>.</li>
+    <li>Déposer <code>testiny_cases.csv</code>. Testiny détecte l'encodage (UTF-8) et propose la correspondance des colonnes.</li>
+    <li>Dans les paramètres avancés : <b>Steps Delimiter = newlines</b>, <b>Folder Separator = &gt;</b>, dossiers imbriqués activés.</li>
+    <li><b>Adjust field mapping</b> : <code>folder</code>, <code>title</code>, <code>precondition</code>, <code>steps</code>, <code>expected_result</code> sont reconnus.
+      Les autres colonnes (<code>test_id</code>, <code>requirement_id</code>, <code>description</code>, <code>test_data</code>, <code>priority</code>, <code>test_type</code>, <code>automation_status</code>)
+      s'associent à des champs personnalisés créés avant l'import, sinon elles sont ignorées.</li>
+    <li>Vérifier l'aperçu, puis <b>Import</b> : un dossier par exigence est créé.</li>
+  </ol>
+  <p class="muted" style="font-size:.85rem">Format vérifié dans la documentation officielle de Testiny (import CSV / Excel). L'intégration par API est prévue
+    comme amélioration : la page API de Testiny sera vérifiée avant tout développement, aucun point d'accès n'est supposé.</p>
+</section>
+<section class="card">
+  <h2 style="margin-top:0">Colonnes du fichier</h2>
+  <table class="mini"><tbody>
+    <tr><td><code>folder</code></td><td>API Bibliothèque &gt; REQ-XX titre de l'exigence</td></tr>
+    <tr><td><code>test_id</code> / <code>requirement_id</code></td><td>traçabilité TC → REQ</td></tr>
+    <tr><td><code>title</code>, <code>description</code></td><td>titre et objectif du cas</td></tr>
+    <tr><td><code>precondition</code></td><td>état requis avant le test</td></tr>
+    <tr><td><code>steps</code> / <code>expected_result</code></td><td>une ligne par étape, résultat attendu sur la même ligne</td></tr>
+    <tr><td><code>test_data</code></td><td>valeurs utilisées (clé = valeur)</td></tr>
+    <tr><td><code>priority</code>, <code>test_type</code></td><td>High/Medium/Low · Positive/Negative/Boundary/Validation</td></tr>
+    <tr><td><code>automation_status</code></td><td>Automated / Not Automated</td></tr>
+  </tbody></table>
+</section>
+</div>
+
+<h2>Aperçu des cas exportés</h2>
+<div class="card" style="padding:0"><div class="tscroll"><table class="mini">
+<thead><tr><th>Test ID</th><th>Titre</th><th>Type</th><th>Priorité</th><th>Données de test</th><th>Automatisation</th></tr></thead><tbody>
+{% for r in rows %}<tr><td style="white-space:nowrap"><code>{{ r.test_id }}</code></td><td>{{ r.title }}<div class="muted small">{{ r.description }}</div></td>
+  <td>{{ r.test_type }}</td><td>{{ r.priority }}</td><td class="small" style="white-space:pre-line">{{ r.test_data }}</td>
+  <td><span class="pill {{ 'ok' if r.automation_status == 'Automated' else 'na' }}">{{ r.automation_status }}</span></td></tr>{% endfor %}
+</tbody></table></div></div>
+{% endblock %}

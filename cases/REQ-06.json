@@ -4,9 +4,13 @@
     {
       "id": "TC-REQ-06-01",
       "title": "Mise à jour partielle d'un livre",
+      "description": "Vérifier qu'une mise à jour partielle ne modifie que les champs envoyés.",
       "type": "positive",
       "priority": "high",
       "preconditions": "Un livre existe",
+      "test_data": {
+        "title": "Nouveau titre"
+      },
       "steps": [
         {
           "action": "PUT /books/{id} avec title='Nouveau titre'",
@@ -18,9 +22,13 @@
     {
       "id": "TC-REQ-06-02",
       "title": "Mise à jour sans champ refusée",
+      "description": "Vérifier qu'une mise à jour sans aucun champ est refusée avec 400.",
       "type": "negative",
       "priority": "medium",
       "preconditions": "Un livre existe",
+      "test_data": {
+        "corps": "{}"
+      },
       "steps": [
         {
           "action": "PUT /books/{id} avec {}",
@@ -32,9 +40,13 @@
     {
       "id": "TC-REQ-06-03",
       "title": "Modifier ou supprimer un livre inexistant",
+      "description": "Vérifier que modifier ou supprimer un livre inexistant renvoie 404.",
       "type": "negative",
       "priority": "medium",
       "preconditions": "Aucune",
+      "test_data": {
+        "id": 999999999
+      },
       "steps": [
         {
           "action": "PUT /books/999999999",
@@ -50,9 +62,13 @@
     {
       "id": "TC-REQ-06-04",
       "title": "Supprimer un livre sans emprunt en cours",
+      "description": "Vérifier qu'un livre sans emprunt en cours peut être supprimé (204), puis n'existe plus.",
       "type": "positive",
       "priority": "high",
       "preconditions": "Un livre sans emprunt",
+      "test_data": {
+        "livre": "sans emprunt"
+      },
       "steps": [
         {
           "action": "DELETE /books/{id}",
@@ -68,9 +84,13 @@
     {
       "id": "TC-REQ-06-05",
       "title": "Supprimer un livre emprunté refusé",
+      "description": "Vérifier qu'un livre avec un emprunt en cours ne peut pas être supprimé (409).",
       "type": "negative",
       "priority": "high",
       "preconditions": "Un livre avec un emprunt en cours",
+      "test_data": {
+        "livre": "1 emprunt en cours"
+      },
       "steps": [
         {
           "action": "DELETE /books/{id}",

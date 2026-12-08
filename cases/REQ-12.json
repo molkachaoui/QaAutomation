@@ -4,9 +4,13 @@
     {
       "id": "TC-REQ-12-01",
       "title": "Emprunt refusé au-delà de 10 € de pénalités",
+      "description": "Vérifier qu'un membre avec plus de 10 € de pénalités impayées ne peut pas emprunter (409).",
       "type": "negative",
       "priority": "high",
       "preconditions": "Membre avec 10,50 € de pénalités",
+      "test_data": {
+        "fees_due": 10.5
+      },
       "steps": [
         {
           "action": "POST /loans",
@@ -18,9 +22,13 @@
     {
       "id": "TC-REQ-12-02",
       "title": "Emprunt autorisé avec exactement 10 € de pénalités",
+      "description": "Vérifier qu'un membre avec exactement 10 € de pénalités peut encore emprunter.",
       "type": "boundary",
       "priority": "high",
       "preconditions": "Membre avec 10,00 € de pénalités",
+      "test_data": {
+        "fees_due": 10.0
+      },
       "steps": [
         {
           "action": "POST /loans",
@@ -32,9 +40,15 @@
     {
       "id": "TC-REQ-12-03",
       "title": "Paiement partiel des pénalités",
+      "description": "Vérifier qu'un paiement partiel réduit les pénalités du montant payé.",
       "type": "positive",
       "priority": "high",
       "preconditions": "Membre avec 5,00 € de pénalités",
+      "test_data": {
+        "fees_due": 5.0,
+        "amount": 2,
+        "fees_due attendu": 3.0
+      },
       "steps": [
         {
           "action": "POST /members/{id}/payments avec amount=2",
@@ -46,9 +60,14 @@
     {
       "id": "TC-REQ-12-04",
       "title": "Montants de paiement invalides",
-      "type": "negative",
+      "description": "Vérifier que les montants nuls, négatifs, non numériques ou supérieurs à la dette sont refusés.",
+      "type": "validation",
       "priority": "medium",
       "preconditions": "Membre avec 5,00 € de pénalités",
+      "test_data": {
+        "fees_due": 5.0,
+        "amount": "0, -1, 'abc', 6"
+      },
       "steps": [
         {
           "action": "POST /members/{id}/payments avec amount=0, -1, 'abc', 6",
@@ -60,9 +79,14 @@
     {
       "id": "TC-REQ-12-05",
       "title": "Emprunt de nouveau possible après paiement",
+      "description": "Vérifier qu'après paiement sous le seuil de 10 €, le membre peut de nouveau emprunter.",
       "type": "positive",
       "priority": "medium",
       "preconditions": "Membre avec 10,50 € de pénalités",
+      "test_data": {
+        "fees_due": 10.5,
+        "amount": 0.5
+      },
       "steps": [
         {
           "action": "POST /members/{id}/payments avec amount=0.5",
