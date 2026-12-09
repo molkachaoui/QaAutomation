@@ -104,9 +104,11 @@ jobs:
           python -m playwright install --with-deps chromium
           python -m pytest automation -q --cov=usermgmt --cov-report=term
 
-      - name: "5d. Campagne RUN-XXX (instantané figé, rejouable, archivé dans data/executions/)"
+      - name: "5f. Campagne RUN-XXX (instantané figé, rejouable, archivé dans data/executions/)"
         if: always()
         continue-on-error: true
+        env:
+          BASE_URL: ""  # en processus : sinon les tests visent le conteneur et la couverture reste à 0 %
         run: python -m pipeline.campaign run --label "CI ${{ github.sha }}"
 
       - name: "6. Agent Vérificateur : bug de l'application ou test incorrect ?"
