@@ -357,6 +357,7 @@ def _guided_next(sid):
         _analyse(sid, [todo[0]])  # intertitre « Exigence k sur N » puis cas proposés
         return
     update(sid, final_started=True)
+    _push(sid, session["requirements"])
     say(sid, "system", "Toutes les exigences sont traitées : campagne finale…", kind="step")
     meta = _execute(sid, session["requirements"])
     if meta:
@@ -366,6 +367,16 @@ def _guided_next(sid):
             kind="next", buttons=[{"label": "Tableau de bord", "href": f"/tableau-de-bord?projet={pid}"},
                                   {"label": "Rapport HTML", "href": f"/rapport?projet={pid}", "light": True},
                                   {"label": "Rédiger les rapports", "action": "report", "light": True}])
+
+
+def _push(sid, req_ids):
+    """Étape 6 du pipeline : publication automatique des fichiers approuvés (si QA_AUTO_PUSH=1)."""
+    from pipeline import publish
+    if not publish.enabled():
+        return
+    say(sid, "system", "Publication des fichiers approuvés sur GitHub…")
+    r = publish.push_approved(req_ids)
+    say(sid, "system", r["message"], kind="text" if r["ok"] else "error")
 
 
 def after_publish(sid, req_id):

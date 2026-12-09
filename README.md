@@ -326,6 +326,15 @@ l'API GitHub à partir du remote `origin` (ou `GITHUB_REPO`), et le bouton **Lan
 (jeton limité à ce dépôt, permission « Actions : lecture et écriture », jamais commité). Tests du gadget :
 `python -m pytest tests_platform -q`.
 
+### Publication automatique (étape 6 → 7)
+
+Avec `QA_AUTO_PUSH=1` dans `.env`, la validation humaine du code déclenche toute la suite sans geste
+supplémentaire : la plateforme commit les seuls fichiers **approuvés** (`tests/generated/…`, `cases/REQ-XX.json`,
+ou l'association et les cas d'un projet web) et les pousse sur `main` ; ce push démarre GitHub Actions.
+Dans le chat guidé, la publication a lieu une fois, après la dernière exigence. Désactivée par défaut ; refuse
+de publier hors de `main` ; ne touche à aucun autre fichier modifié ; un échec de push est affiché, le commit
+reste local. Tests : `python -m pytest tests_platform -q`.
+
 ## Métriques
 
 | Métrique | Définition | Source |

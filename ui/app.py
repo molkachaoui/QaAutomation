@@ -15,7 +15,7 @@ import threading
 
 from flask import Flask, abort, g, jsonify, redirect, render_template, request, send_file, url_for
 
-from pipeline import llm, projects
+from pipeline import llm, projects, publish
 from pipeline.common import CASES_DIR, LOG_DIR, PROMPT_LOG, REPORTS_DIR, REQ_DIR, TESTS_DIR, load_dotenv
 
 from agents import memory, reporter, workflow
@@ -715,11 +715,15 @@ def create_ui():
                         headers={"Content-Disposition": "attachment; filename=testiny_cases.csv"})
 
     # ----------------------------------------------- validation humaine du code de test généré
-    def _review_code(req_id, action, code=None, reason=""):
+    def _review_code(req_id, action, code=None, reason="", guided=False):
         if action == "approve":
             decision, issues = workflow.approve_test(req_id, code)
+            note = ""
+            if not guided and publish.enabled():  # en parcours guidé, une seule publication à la fin
+                note = " " + publish.push_approved([req_id])["message"]
             return (f"{req_id} : code {'approuvé tel quel' if decision == 'accepted' else 'approuvé avec vos corrections'}"
-                    f", il sera exécuté à la prochaine campagne." + (f" Remarques : {' / '.join(issues)}" if issues else ""))
+                    f", il sera exécuté à la prochaine campagne." + (f" Remarques : {' / '.join(issues)}" if issues else "")
+                    + note)
         if action == "reject":
             workflow.reject_test(req_id, reason)
             return f"{req_id} : code rejeté, il ne sera pas exécuté. Le motif est retenu pour le Générateur."
@@ -735,7 +739,9 @@ def create_ui():
         _check_req(req_id)
         body = request.get_json(silent=True) or {}
         try:
-            msg = _review_code(req_id, body.get("action"), body.get("code"), (body.get("reason") or "").strip())
+            guided = bool(body.get("session") and (sessions.get(body["session"]) or {}).get("guided"))
+            msg = _review_code(req_id, body.get("action"), body.get("code"), (body.get("reason") or "").strip(),
+                               guided=guided)
             if body.get("action") == "approve" and body.get("session") and sessions.get(body["session"]):
                 sessions.after_approval(body["session"], req_id)
             return jsonify({"ok": True, "message": msg})
