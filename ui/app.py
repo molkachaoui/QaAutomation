@@ -206,7 +206,8 @@ def sidebar():
     current = next((s for s in all_sessions if s["id"] == sid), None)
     pid = projects.current_id()
     return {"projects": plist, "n_sessions": sum(s["project"] == pid for s in all_sessions),
-            "recent": [s for s in all_sessions if s["project"] == pid][:5],
+            # seules les discussions qui ont servi (ou celle qui est ouverte) : pas de « Nouvelle analyse » vides
+            "recent": [s for s in all_sessions if s["project"] == pid and (s["messages"] or s["id"] == sid)][:5],
             "pid": pid, "proj": projects.current(),
             "sid": sid, "current_empty": bool(current) and len(current["messages"]) == 0,
             "pending": sum(workflow.review_counts(workflow.proposal(r))["pending"]
@@ -300,7 +301,10 @@ def create_ui():
     @ui.post("/discussions")
     def new_session():
         reqs = [r for r in request.form.getlist("req") if REQ_ID.match(r)]
-        s = sessions.create(projects.current_id(), reqs)
+        # une discussion vide existe déjà dans ce projet : on la rouvre au lieu d'en créer une de plus
+        empty = next((x for x in sessions.sessions() if x["project"] == projects.current_id() and not x["messages"]
+                      and not x["requirements"]), None)
+        s = empty if empty and not reqs else sessions.create(projects.current_id(), reqs)
         return redirect(url_for("session_page", sid=s["id"]))
 
     # ------------------------------------------------ nouveau projet (consultation seule ensuite)

@@ -142,7 +142,7 @@ body{background:var(--canvas)}
 .space{display:flex;align-items:center;gap:12px;padding:8px 12px;border-radius:12px;color:var(--fg);font-weight:550}
 .space:hover{background:#e8eaef;text-decoration:none}.space.on{background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.08);border-left:3px solid #7c5cff}
 .badge{width:30px;height:30px;border-radius:8px;background:#ece8ff;color:#5b3fd6;font-size:.72rem;font-weight:700;display:grid;place-items:center}
-.recent{display:block;padding:6px 14px;border-radius:10px;color:var(--muted);font-size:.88rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.recent{display:block;padding:6px 14px;line-height:1.5;border-radius:10px;color:var(--muted);font-size:.88rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .recent:hover,.recent.on{background:#e8eaef;color:var(--fg);text-decoration:none}
 .user-card{margin-top:auto;background:var(--ink);color:#fff;border-radius:16px;padding:12px 14px;display:flex;gap:12px;align-items:center}
 .user-card small{display:block;color:#aab1c2;font-size:.78rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:170px}
