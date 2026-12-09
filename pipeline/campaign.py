@@ -241,6 +241,8 @@ def run(label="", demo_bug=False, replay_of=None, verify=True, log=print):
     if web:
         env["QA_CASE_MAPPING"] = str(snap / "tests" / "_mapping.json")
         env["QA_ARTIFACTS_DIR"] = str(folder / "artifacts")
+        if project.get("base_url"):  # application déjà lancée par l'utilisateur (sinon les tests la démarrent)
+            env["USERMGMT_URL"] = project["base_url"]
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
     (REPORTS_DIR / "results.json").unlink(missing_ok=True)
     (REPORTS_DIR / "coverage.json").unlink(missing_ok=True)

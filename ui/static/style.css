@@ -95,11 +95,12 @@ details.scen summary{flex-wrap:wrap}
 .msg.analyst .who{color:#6b4fbb}.msg.test_writer .who{color:#1d7a6b}.msg.verifier .who{color:var(--bad)}
 .msg.reporter .who{color:var(--warn)}.msg.executor .who{color:var(--fg)}
 .msg .extra:not(:empty){margin-top:8px;display:flex;flex-direction:column;gap:8px}
-.msg.cases,.msg.verdicts,.msg.report{max-width:100%}
+.msg.cases,.msg.verdicts,.msg.report,.msg.trial{max-width:100%}
 .cases-head{display:flex;flex-direction:column;font-size:.9rem}.cases-head .muted{font-size:.82rem}
-.ccard,.vcard,.rcard{background:var(--bg);border:1px solid var(--line);border-left:4px solid var(--line);border-radius:9px;padding:10px 12px}
+.ccard,.vcard,.rcard,.tcard{background:var(--bg);border:1px solid var(--line);border-left:4px solid var(--line);border-radius:9px;padding:10px 12px}
 .ccard.pending{border-left-color:var(--warn)}.ccard.accepted{border-left-color:var(--good)}
 .ccard.modified{border-left-color:var(--accent)}.ccard.rejected{border-left-color:var(--bad);opacity:.7}
+.tcard.passed{border-left-color:var(--good)}.tcard.failed,.tcard.error{border-left-color:var(--bad)}.tcard{margin-top:6px}
 .vcard.bug_application{border-left-color:var(--bad)}.vcard.test_incorrect{border-left-color:var(--warn)}
 .ctitle{font-weight:600;margin:6px 0 2px}.ccard ol.st{font-size:.88rem}
 .card-actions{margin-top:8px;flex-wrap:wrap}

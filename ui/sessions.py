@@ -13,9 +13,12 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import threading
+import time
 import traceback
 import uuid
+from pathlib import Path
 
 from agents import memory, workflow
 from pipeline import llm, projects as registry
@@ -28,6 +31,7 @@ ROLES = {"user": "Vous", "system": "Orchestrateur", "analyst": "Agent Analyste",
          "verifier": "Agent Vérificateur", "reporter": "Agent Rapporteur"}
 _LOCK = threading.Lock()
 _BUSY = {}
+_PENDING = []  # actions du parcours guidé en attente : (sid, action, kwargs)
 
 
 def _read(path, default=None):
@@ -169,7 +173,8 @@ def _analyse(sid, req_ids):
                 say(sid, "analyst", f"{req_id} : pas de clé LLM, je reprends la proposition existante "
                                     f"({prop.get('model')}).", kind="cases", requirement_id=req_id)
             else:
-                say(sid, "analyst", f"{req_id} : pas de clé LLM et aucune proposition existante.")
+                say(sid, "analyst", f"{req_id} : {llm.missing_key_message()} et aucune proposition existante : "
+                                    "je ne peux pas proposer de cas.")
             continue
         if prop and not prop.get("finalized_at") and workflow.review_counts(prop)["pending"] < len(prop["cases"]):
             say(sid, "analyst", f"{req_id} : une revue est déjà en cours sur la proposition actuelle, "
@@ -240,7 +245,7 @@ def _execute(sid, req_ids, demo_bug=False):
     if meta["status"] == "infra_error":
         say(sid, "executor", f"{meta['run_id']} : erreur d'infrastructure (pytest code {meta['pytest_returncode']}), "
                              "ce n'est pas un échec fonctionnel.", kind="error", trace=meta.get("pytest_output_tail", ""))
-        return
+        return None
     results = _read(REPORTS_DIR / "results.json", {"tests": []})["tests"]
     mine = [x for x in results if any(c[3:9] in req_ids for c in x["cases"])]  # TC-REQ-11-04
     ok = sum(x["outcome"] == "passed" for x in mine)
@@ -253,6 +258,7 @@ def _execute(sid, req_ids, demo_bug=False):
                          f"l'application, {s.get('test_incorrect', 0)} test(s) incorrect(s), {s.get('indetermine', 0)} "
                          "indéterminé(s). Le verdict réussi/échoué vient de pytest, l'IA ne fait qu'interpréter.",
         kind="verdicts", verdicts=out.get("verdicts", []))
+    return meta
 
 
 def _report(sid, feedback=""):
@@ -262,28 +268,128 @@ def _report(sid, feedback=""):
                          "synthèse QA. Relisez-les puis approuvez-les avant diffusion.", kind="report")
 
 
+# ------------------------------------------------------------------ parcours guidé (projet web)
+def _fmt_s(x):
+    return f"{x:.1f}".replace(".", ",") + " s"
+
+
+def _trial(sid, req_ids):
+    """Essai en direct des scripts associés à une exigence approuvée (aucune campagne n'est créée)."""
+    p = registry.current()
+    catalog = {x["id"]: x for x in registry.scripts()}
+    mapping = registry.mapping()
+    folder = registry.path("tests")
+    for req_id in req_ids:
+        by_case = {c: ids for c, ids in mapping["cases"].items() if c.startswith(f"TC-{req_id}-")}
+        ids = sorted({x for v in by_case.values() for x in v if x in catalog})
+        if not ids:
+            say(sid, "executor", f"{req_id} : aucun script associé, rien à essayer.")
+            continue
+        previous = {t.get("script"): t.get("duration", 0) for t in
+                    _read(REPORTS_DIR / "results.json", {"tests": []}).get("tests", [])}
+        guess = 4 + sum(previous.get(i) or 2 for i in ids)
+        say(sid, "executor", f"{req_id} : essai de {len(ids)} script(s) ({', '.join(ids)}) dans Chromium. "
+                             f"Durée estimée : environ {round(guess)} s. Aucune campagne n'est créée à cette étape.")
+        with tempfile.TemporaryDirectory(prefix="qa-essai-") as tmp:
+            results = os.path.join(tmp, "results.json")
+            env = {**os.environ, "PYTHONIOENCODING": "utf-8", "QA_PROJECT": p["id"], "QA_RESULTS_FILE": results,
+                   "QA_CASE_MAPPING": str(registry.mapping_file()), "QA_ARTIFACTS_DIR": os.path.join(tmp, "artifacts")}
+            env.pop("QA_DEMO_BUG", None)
+            if p.get("base_url"):
+                env["USERMGMT_URL"] = p["base_url"]
+            targets = [f"{folder.relative_to(ROOT).as_posix()}/{catalog[i]['file']}::{catalog[i]['test']}" for i in ids]
+            t0 = time.time()
+            proc = subprocess.run([sys.executable, "-m", "pytest", *targets, "-q", "-p", "no:cacheprovider",
+                                   "--import-mode=importlib", "--no-header", "-rA"], cwd=ROOT, env=env,
+                                  capture_output=True, text=True, encoding="utf-8", errors="replace")
+            elapsed = time.time() - t0
+            tests = (_read(Path(results), {"tests": []}) or {"tests": []})["tests"]
+        if not tests:
+            say(sid, "executor", f"{req_id} : l'essai n'a produit aucun résultat (pytest code {proc.returncode}). "
+                                 "Ce n'est pas un échec fonctionnel : problème d'environnement.", kind="error",
+                trace=(proc.stdout + proc.stderr)[-1500:])
+            continue
+        rows = [{"script": t.get("script"), "name": t["nodeid"].split("::")[-1], "outcome": t["outcome"],
+                 "duration": t.get("duration", 0), "cases": t.get("cases", []), "message": t.get("message", ""),
+                 "doc": (catalog.get(t.get("script")) or {}).get("doc", "")} for t in tests]
+        ok = sum(r["outcome"] == "passed" for r in rows)
+        say(sid, "executor", f"{req_id} : {ok}/{len(rows)} script(s) réussi(s) en {_fmt_s(elapsed)}."
+            + ("" if ok == len(rows) else " Les échecs seront analysés par le Vérificateur à la campagne finale."),
+            kind="trial", requirement_id=req_id, tests=rows, total_s=round(elapsed, 1),
+            output="\n".join((proc.stdout + proc.stderr).splitlines()[-40:]))
+    _guided_next(sid)
+
+
+def _guided_next(sid):
+    """Parcours guidé : quand toutes les exigences sont approuvées et essayées, campagne finale."""
+    session = get(sid) or {}
+    if not session.get("guided") or session.get("final_started"):
+        return
+    todo = [r for r in session["requirements"] if not workflow.has_tests(r)]
+    if todo:
+        say(sid, "system", f"Il reste à traiter : {', '.join(todo)} (validez et publiez leurs cas plus haut). "
+                           "Quand tout est approuvé, je lance la campagne finale. Si vous ne voulez pas les "
+                           "autres exigences, lancez la campagne maintenant.", kind="next",
+            buttons=[{"label": "Lancer la campagne maintenant", "action": "execute"}])
+        return
+    update(sid, final_started=True)
+    say(sid, "system", "Toutes les exigences sont approuvées et essayées. Je lance maintenant la campagne finale : "
+                       "toute la suite, avec preuves et analyse des échecs.")
+    meta = _execute(sid, session["requirements"])
+    if meta:
+        say(sid, "system", f"Le tableau de bord est à jour avec la campagne {meta['run_id']}. Dernière étape : "
+                           "les rapports (développeurs et synthèse QA), que vous relirez avant diffusion.",
+            kind="next", buttons=[{"label": "Ouvrir le tableau de bord", "href": f"/tableau-de-bord?projet={session['project']}"},
+                                  {"label": "Rédiger les rapports", "action": "report"}])
+
+
+def after_publish(sid, req_id):
+    """Cas publiés : en parcours guidé, le Générateur propose tout de suite l'association aux scripts."""
+    if (get(sid) or {}).get("guided") and registry.is_web():
+        start(sid, "generate", queue=True, req_ids=[req_id])
+
+
+def after_approval(sid, req_id):
+    if (get(sid) or {}).get("guided") and registry.is_web():
+        say(sid, "system", f"{req_id} : association approuvée. Je lance l'essai de ses scripts.")
+        start(sid, "trial", queue=True, req_ids=[req_id])
+
+
 ACTIONS = {"analyse": ("Agent Analyste", _analyse), "generate": ("Agent Générateur", _generate),
-           "execute": ("Exécution + Vérificateur", _execute), "report": ("Agent Rapporteur", _report)}
+           "execute": ("Exécution + Vérificateur", _execute), "report": ("Agent Rapporteur", _report),
+           "trial": ("Essai des scripts", _trial)}
 
 
-def start(sid, action, **kwargs):
+def start(sid, action, queue=False, **kwargs):
+    """Lance une action en arrière-plan. queue=True : si un agent travaille, elle attend son tour."""
     if action not in ACTIONS:
         raise ValueError("Action inconnue")
     pid = (get(sid) or {}).get("project") or registry.current_id()
     with _LOCK:
         if any(_BUSY.values()):
-            raise RuntimeError("Un agent travaille déjà : attendez la fin de son message.")
+            if not queue:
+                raise RuntimeError("Un agent travaille déjà : attendez la fin de son message.")
+            _PENDING.append((sid, action, kwargs))
+            return
         _BUSY[sid] = ACTIONS[action][0]
 
-    def work():
-        registry.set_current(pid)  # l'agent travaille dans le projet de la discussion
+    def run_one(sid_, action_, kwargs_):
+        registry.set_current((get(sid_) or {}).get("project") or pid)  # l'agent travaille dans le projet de la discussion
         try:
-            ACTIONS[action][1](sid, **kwargs)
+            ACTIONS[action_][1](sid_, **kwargs_)
         except Exception as exc:  # le chat doit toujours recevoir une réponse
-            say(sid, "system", f"Échec de « {ACTIONS[action][0]} » : {exc}", kind="error",
+            say(sid_, "system", f"Échec de « {ACTIONS[action_][0]} » : {exc}", kind="error",
                 trace=traceback.format_exc()[-1500:])
-        finally:
-            _BUSY.pop(sid, None)
+
+    def work():
+        item = (sid, action, kwargs)
+        while item:
+            run_one(*item)
+            with _LOCK:
+                _BUSY.pop(item[0], None)
+                item = _PENDING.pop(0) if _PENDING else None
+                if item:
+                    _BUSY[item[0]] = ACTIONS[item[1]][0]
     threading.Thread(target=work, daemon=True).start()
 
 

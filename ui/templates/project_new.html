@@ -9,6 +9,9 @@
   <label>Description <input name="description" maxlength="300" value="{{ form.description or '' }}" placeholder="ex. Connexion, inscription et profil des utilisateurs"></label>
   <label>Application cible
     <select name="sut">{% for k, s in suts.items() %}<option value="{{ k }}" {{ 'selected' if (form.sut or 'usermgmt') == k }}>{{ s.label }}</option>{% endfor %}</select></label>
+  <label>Adresse de l'application (facultatif)
+    <input name="base_url" maxlength="200" value="{{ form.base_url or '' }}" placeholder="ex. http://localhost:5001 — vide : les tests démarrent eux-mêmes l'application"></label>
+  <p class="muted small" style="margin-top:-6px">Si vous donnez une adresse, l'application doit déjà tourner, en mode test (<code>USERMGMT_TEST_MODE=1</code>) pour que les données soient réinitialisées avant chaque test.</p>
   <label>Exigences
     <textarea name="requirements" rows="14" placeholder="Une exigence par titre « ## Titre » (ou par paragraphe), avec ses critères d'acceptation.">{{ form.requirements or '' }}</textarea></label>
   <div class="row" style="gap:12px;flex-wrap:wrap;align-items:center">

@@ -1,0 +1,18 @@
+{
+  "timestamp": "2026-12-09T09:41:42+00:00",
+  "step": "reporter",
+  "item": "rapport",
+  "template": "reporter.v1.md",
+  "template_version": "1",
+  "provider": "groq",
+  "model": "openai/gpt-oss-120b",
+  "temperature": 0.2,
+  "prompt_sha256": "ea35dd276f4c23a2",
+  "input_tokens": 583,
+  "output_tokens": 311,
+  "duration_s": 1.51,
+  "finish_reason": "stop",
+  "system": "Tu es l'Agent Rapporteur d'une équipe QA. Tu rédiges en français, de façon factuelle et\nconcise, à partir de données fournies : tu n'inventes aucun chiffre, aucun bug et aucune\nexigence. Les sections chiffrées sont déjà calculées ; tu écris uniquement les parties\nrédigées demandées. Un humain relira et approuvera ton texte avant diffusion.\nTu réponds uniquement avec du JSON valide.",
+  "user": "Données de l'exécution (JSON) :\n<run>\n{\n  \"metrics\": {\n    \"tests_total\": 76,\n    \"tests_passed\": 76,\n    \"tests_failed\": 0,\n    \"pass_rate\": 100.0,\n    \"executable_rate\": 100.0,\n    \"code_coverage\": 97.4,\n    \"branch_coverage\": 94.4,\n    \"mutation_score\": null,\n    \"requirement_coverage\": 100.0,\n    \"requirements\": 13,\n    \"cases\": 62,\n    \"commit\": \"90d9df5\"\n  },\n  \"verdicts\": {\n    \"bug_application\": 0,\n    \"test_incorrect\": 0,\n    \"indetermine\": 0\n  },\n  \"bugs\": [],\n  \"wrong_tests\": [],\n  \"undetermined\": 0,\n  \"review\": {\n    \"reviewed\": 0,\n    \"accepted\": 0,\n    \"modified\": 0,\n    \"rejected\": 0,\n    \"acceptance_rate\": null\n  },\n  \"generator\": {}\n}\n</run>\n\nConsignes du relecteur pour cette version (à appliquer en priorité) :\n<reviewer_feedback>\nAucune consigne particulière.\n</reviewer_feedback>\n\nRéponds avec un objet JSON unique :\n{\n  \"dev_summary\": \"pour les DÉVELOPPEURS : 3 à 6 phrases sur les bugs de l'application confirmés, leur impact et l'ordre de correction conseillé\",\n  \"qa_summary\": \"pour l'équipe QA / l'encadrant : 3 à 6 phrases sur la qualité globale, la couverture des exigences et la fiabilité des tests générés par l'IA\",\n  \"recommendations\": [\"3 à 5 actions concrètes et priorisées\"]\n}",
+  "response": "{\n  \"dev_summary\": \"Aucun bug d'application n'a été détecté lors de cette exécution. Aucun impact fonctionnel n'est à signaler. Aucun correctif n'est requis pour le moment. La stabilité du code est donc satisfaisante.\",\n  \"qa_summary\": \"La qualité globale du build est excellente : 100 % des tests passent, le taux de passage et le taux d'exécutabilité sont à 100 %. La couverture des exigences est complète (100 %) et la couverture de code (97,4 %) ainsi que la couverture de branches (94,4 %) sont très élevées, attestant d'une bonne fiabilité des tests générés par l'IA.\",\n  \"recommendations\": [\n    \"Conserver le processus actuel de génération et d'exécution des tests automatisés.\",\n    \"Surveiller régulièrement le score de mutation dès qu'il sera disponible pour identifier d'éventuelles faiblesses du jeu de tests.\",\n    \"Envisager d'ajouter des tests de performance et de charge pour compléter la couverture fonctionnelle.\",\n    \"Mettre à jour la documentation des exigences afin de garantir leur traçabilité continue.\",\n    \"Planifier une revue périodique des métriques de couverture pour maintenir les niveaux actuels.\"\n  ]\n}"
+}

@@ -326,18 +326,34 @@ def create_ui():
             text = (text + "\n\n" + upload.read().decode("utf-8", errors="replace")).strip()
         try:
             p = projects.create(f.get("name", ""), f.get("description", ""), f.get("sut", "none"), text,
-                                author=os.environ.get("QA_USER_NAME", "Testeur QA"))
+                                author=os.environ.get("QA_USER_NAME", "Testeur QA"),
+                                base_url=f.get("base_url", ""))
         except ValueError as exc:
             return render_template("project_new.html", suts=projects.SUTS, form=f, example="", err=str(exc)), 400
         with projects.use(p["id"]):
             reqs = workflow.requirement_ids()
             s = sessions.create(p["id"], reqs, title=f"Démarrage de {p['name']}")
+            web = projects.is_web()
+            sessions.update(s["id"], guided=web)
             sessions.say(s["id"], "system",
                          f"Projet « {p['name']} » créé avec {len(reqs)} exigence(s) : "
                          + ", ".join(f"{r} {workflow.requirement_title(r)}" for r in reqs) + ". "
-                         + (f"Application cible : {p['label']}. " if p.get("kind") != "none" else "")
-                         + "Étape suivante : « Analyse toutes les exigences » pour que l'Agent Analyste propose "
-                           "les cas de test, que vous validerez un par un.", requirement_ids=reqs)
+                         + (f"Application cible : {p['label']}"
+                            + (f" ({p['base_url']})" if p.get("base_url") else "") + ". "
+                            if p.get("kind") != "none" else "")
+                         + ("Voici le parcours, tout se passe ici : ① l'Analyste lit les exigences et propose des "
+                            "cas de test ; ② tu les valides (accepter, modifier, rejeter) puis tu publies ; "
+                            "③ le Générateur associe les cas aux scripts Playwright, tu approuves ; "
+                            "④ les scripts s'exécutent dans le chat avec leur durée et leur résultat ; "
+                            "⑤ la campagne finale remplit le tableau de bord ; ⑥ tu génères les rapports."
+                            if web else
+                            "Étape suivante : « Analyse toutes les exigences » pour que l'Agent Analyste propose "
+                            "les cas de test, que vous validerez un par un."), requirement_ids=reqs)
+            if web:
+                try:
+                    sessions.start(s["id"], "analyse", req_ids=reqs)
+                except RuntimeError:
+                    pass
         resp = redirect(url_for("session_page", sid=s["id"]))
         resp.set_cookie("qa_projet", p["id"], samesite="Lax")
         return resp
@@ -468,6 +484,7 @@ def create_ui():
         if sid and sessions.get(sid):
             sessions.say(sid, "system", f"{req_id} : {len(kept)} cas validés publiés (cases/{req_id}.json) "
                                         "et ajoutés à la mémoire. Étape suivante : générer les tests.")
+            sessions.after_publish(sid, req_id)
         return jsonify({"published": len(kept)})
 
     @ui.get("/api/test/<req_id>")
@@ -700,8 +717,10 @@ def create_ui():
         _check_req(req_id)
         body = request.get_json(silent=True) or {}
         try:
-            return jsonify({"ok": True, "message": _review_code(req_id, body.get("action"), body.get("code"),
-                                                                 (body.get("reason") or "").strip())})
+            msg = _review_code(req_id, body.get("action"), body.get("code"), (body.get("reason") or "").strip())
+            if body.get("action") == "approve" and body.get("session") and sessions.get(body["session"]):
+                sessions.after_approval(body["session"], req_id)
+            return jsonify({"ok": True, "message": msg})
         except ValueError as exc:
             return jsonify({"ok": False, "error": str(exc)}), 400
 

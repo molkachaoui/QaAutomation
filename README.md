@@ -307,6 +307,12 @@ Pour une application web, les scripts sont écrits par l'équipe : l'Agent Gén�
 de code, il **propose l'association** « cas validé => scripts » (LLM, ou similarité de texte sans clé),
 que le testeur corrige et approuve comme du code (`projects/<id>/mapping.json`). Les campagnes
 exécutent alors les scripts Playwright et relient chaque résultat aux cas validés par cette association.
+Pour un projet web, le **parcours est guidé dans le chat** : à la création, l'Analyste démarre seul ;
+chaque « Publier » déclenche la proposition d'association ; chaque approbation lance un **essai en direct**
+des scripts de l'exigence (durée, résultat par script, sortie pytest, sans créer de campagne) ; quand toutes
+les exigences sont approuvées, la **campagne finale** se lance seule, puis le chat propose d'ouvrir le tableau
+de bord et de rédiger les rapports. Champ facultatif « adresse de l'application » (`base_url`, transmis aux
+tests comme `USERMGMT_URL` ; l'application doit tourner en mode test, `USERMGMT_TEST_MODE=1`).
 En ligne de commande, `QA_PROJECT=<id>` choisit le projet (ex. `QA_PROJECT=portail-utilisateurs python -m pipeline.campaign run`).
 
 ## Métriques

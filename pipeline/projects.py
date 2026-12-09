@@ -208,13 +208,16 @@ def split_requirements(text):
     return out
 
 
-def create(name, description, sut, requirements_text, author=""):
+def create(name, description, sut, requirements_text, author="", base_url=""):
     """Crée un projet et ses exigences ; renvoie la fiche du projet."""
     name = (name or "").strip()
     if not name:
         raise ValueError("Donnez un nom au projet.")
     if sut not in SUTS:
         raise ValueError("Application cible inconnue.")
+    base_url = (base_url or "").strip().rstrip("/")
+    if base_url and not re.match(r"^https?://[^\s/]+(:\d+)?(/\S*)?$", base_url):
+        raise ValueError("Adresse de l'application invalide : écrivez par exemple http://localhost:5001")
     reqs = split_requirements(requirements_text)
     if not reqs:
         raise ValueError("Ajoutez au moins une exigence (texte collé ou fichier .txt / .md).")
@@ -224,6 +227,8 @@ def create(name, description, sut, requirements_text, author=""):
         n += 1
     data = {"id": pid, "name": name, "description": (description or "").strip(), "sut": sut,
             "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "created_by": author}
+    if base_url:
+        data["base_url"] = base_url
     req_dir = PROJECTS_DIR / pid / "requirements"
     req_dir.mkdir(parents=True, exist_ok=True)
     for i, (title, body) in enumerate(reqs, 1):

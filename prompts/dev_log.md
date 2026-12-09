@@ -78,3 +78,15 @@ traçabilité + à valider + export Testiny ; Rapports & anomalies = verdicts + 
 Analyses (ancienne page de cartes, redirigée), Pilotage et Métriques (routes conservées, `/pilotage`
 sert encore aux relances d'étapes). Tableau de bord : 5 indicateurs et 8 gadgets (suppression des
 « exigences couvertes », du score de mutation en tête, des priorités ; fusion activité IA + mémoire).
+
+## 14. Parcours guidé dans le chat pour un projet web (2026-12-09)
+
+Demande de Molka : tout se passe dans « Nouvelle analyse » : on crée le projet (avec son adresse
+localhost), on voit l'analyse, on valide les scénarios en cliquant, on voit le temps d'exécution puis les
+résultats, le tableau de bord se remplit et un clic génère le rapport. Choix : essai par exigence dans le
+chat (aucune campagne) + une campagne finale. Mise en œuvre : session « guidée » (`guided`), actions
+chaînées par `sessions.after_publish` / `after_approval`, file d'attente des actions (un agent à la fois),
+nouvelle action `trial` (pytest ciblé sur les scripts associés, résultats dans un dossier temporaire),
+messages `trial` et `next` (boutons) dans le chat, champ `base_url` du projet. Vérifié de bout en bout
+dans un navigateur (création, 3 exigences validées, 3 essais, RUN-001 12/12, tableau de bord, rapports).
+
