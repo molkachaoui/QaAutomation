@@ -1,0 +1,151 @@
+name: Pipeline QA piloté par IA
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      analyse:
+        description: "Agent Analyste : proposer des cas (archivés pour la validation humaine, jamais publiés automatiquement ; secret GROQ_API_KEY ou GEMINI_API_KEY)"
+        type: boolean
+        default: false
+      generate:
+        description: "Agent Générateur : régénérer les tests des exigences validées dont les tests sont périmés"
+        type: boolean
+        default: false
+      mutation:
+        description: "Calculer le score de mutation"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.12"
+  BASE_URL: http://localhost:5000
+
+jobs:
+  qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      LLM_PROVIDER: ${{ vars.LLM_PROVIDER || 'groq' }}
+      LLM_MODEL: ${{ vars.LLM_MODEL }}
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      QASE_API_TOKEN: ${{ secrets.QASE_API_TOKEN }}
+      QASE_PROJECT_CODE: ${{ vars.QASE_PROJECT_CODE }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+
+      - name: Installer les dépendances
+        run: pip install -r requirements.txt
+
+      - name: "1. Agent Analyste (optionnel) : cas proposés, à valider par un humain"
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.analyse }}
+        run: python -m agents analyse
+
+      - name: "3. Export des cas VALIDÉS vers Qase"
+        run: python -m pipeline.export_cases
+
+      - name: "3b. Export CSV des cas VALIDÉS pour Testiny"
+        run: python -m pipeline.export_csv
+
+      - name: "4. Agent Générateur (optionnel) : code de test PROPOSÉ, archivé pour validation humaine, jamais exécuté ici"
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.generate }}
+        run: python -m agents generate
+
+      - name: "4b. Contrôle des tests générés (taux exécutable)"
+        run: python -m pipeline.generate_tests --check
+
+      - name: "5a. Démarrer l'API (Docker)"
+        run: |
+          docker compose up -d --build
+          python -c "from run_demo import wait_health; wait_health('${BASE_URL}')"
+
+      - name: "5b. Tests de bout en bout contre le conteneur"
+        id: e2e
+        continue-on-error: true
+        run: python -m pytest tests -q --junitxml=reports/junit.xml
+
+      - name: "5c. Tests en processus + couverture"
+        continue-on-error: true
+        env:
+          BASE_URL: ""
+          QA_RESULTS_FILE: reports/results-coverage.json
+        run: >
+          python -m pytest tests -q --cov=app --cov-branch
+          --cov-report=json:reports/coverage.json --cov-report=xml:reports/coverage.xml
+          --cov-report=term
+
+      - name: "5d. Tests de mutation (mutmut)"
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.mutation }}
+        continue-on-error: true
+        env:
+          BASE_URL: ""
+        run: |
+          python -m mutmut run --no-progress || true
+          python -m mutmut results > reports/mutmut-results.txt || true
+
+      - name: "5e. Scripts Playwright de l'application web User Management"
+        if: always()
+        continue-on-error: true
+        env:
+          QA_RESULTS_FILE: reports/results-usermgmt.json
+          QA_ARTIFACTS_DIR: reports/artifacts
+        run: |
+          python -m playwright install --with-deps chromium
+          python -m pytest automation -q --cov=usermgmt --cov-report=term
+
+      - name: "5d. Campagne RUN-XXX (instantané figé, rejouable, archivé dans data/executions/)"
+        if: always()
+        continue-on-error: true
+        run: python -m pipeline.campaign run --label "CI ${{ github.sha }}"
+
+      - name: "6. Agent Vérificateur : bug de l'application ou test incorrect ?"
+        if: always()
+        run: python -m agents verify
+
+      - name: "7a. Rapport des métriques"
+        if: always()
+        run: |
+          python -m pipeline.report
+          cat reports/summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: "7b. Agent Rapporteur : brouillons (validation humaine n°2 hors CI)"
+        if: always()
+        run: python -m agents report
+
+      - name: "9. Publier les résultats dans Qase"
+        if: always()
+        run: python -m pipeline.push_results
+
+      - name: Journaux de l'API
+        if: always()
+        run: docker compose logs api > reports/api.log 2>&1; docker compose down
+
+      - name: Archiver le rapport
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapport-qa
+          path: |
+            reports/
+            cases/proposed/
+            tests_proposed/
+            data/executions/
+            memory/
+            prompts/log/
+            prompts/prompt_log.jsonl
+          if-no-files-found: warn
+
+      - name: Échouer si des tests ont échoué
+        if: steps.e2e.outcome == 'failure'
+        run: exit 1
