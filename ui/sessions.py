@@ -300,7 +300,7 @@ def _trial(sid, req_ids):
             targets = [f"{folder.relative_to(ROOT).as_posix()}/{catalog[i]['file']}::{catalog[i]['test']}" for i in ids]
             t0 = time.time()
             proc = subprocess.run([sys.executable, "-m", "pytest", *targets, "-q", "-p", "no:cacheprovider",
-                                   "--import-mode=importlib", "--no-header", "-rA"], cwd=ROOT, env=env,
+                                   "--import-mode=importlib", "--no-header", "--show-capture=no", "--tb=short"], cwd=ROOT, env=env,
                                   capture_output=True, text=True, encoding="utf-8", errors="replace")
             elapsed = time.time() - t0
             tests = (_read(Path(results), {"tests": []}) or {"tests": []})["tests"]
