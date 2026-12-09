@@ -135,6 +135,11 @@
     </dl>
   </section>
 
+  <section class="gadget wide" id="ci">
+    <header><h2>Intégration continue (GitHub Actions)</h2><span id="ci-links"></span></header>
+    <div id="ci-body" class="muted small">Lecture de GitHub…</div>
+  </section>
+
   <section class="gadget wide">
     <header><h2>Campagnes récentes</h2><a href="/campagnes">Toutes les campagnes ({{ d.campaigns.count }})</a></header>
     {% if d.campaigns.recent %}
@@ -153,6 +158,29 @@
 <div id="tip" class="tip" hidden></div>
 {% endblock %}
 {% block scripts %}<script>
+const CI_ICON = {success: ['✓ réussi', 'ok'], failure: ['✗ échoué', 'ko'], cancelled: ['annulé', 'na'], skipped: ['ignoré', 'na']};
+function ciRender(d){
+  const body = document.getElementById('ci-body'), links = document.getElementById('ci-links');
+  const e = (t) => String(t ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  if(d.error){ body.innerHTML = `<p class="empty">${e(d.error)}</p>`; links.innerHTML = ''; return; }
+  links.innerHTML = `<a href="${e(d.url)}" target="_blank">${e(d.repo)} ↗</a> ` +
+    `<button class="sm" id="ci-go" title="${d.can_dispatch ? '' : 'GITHUB_TOKEN requis dans .env'}">▶ Lancer la CI</button>`;
+  document.getElementById('ci-go').onclick = async (ev) => {
+    ev.target.disabled = true;
+    const r = await fetch('/api/ci/lancer', {method: 'POST'}), j = await r.json();
+    document.getElementById('ci-body').insertAdjacentHTML('afterbegin', `<p class="${j.ok ? 'okline' : 'muted'}">${e(j.ok ? j.note : j.error)}</p>`);
+    if(j.ok) setTimeout(ciLoad, 6000); else ev.target.disabled = false;
+  };
+  body.innerHTML = d.runs.length ? `<div class="tscroll"><table class="mini"><thead><tr><th>Run</th><th>Statut</th><th>Événement</th><th>Branche</th><th>Commit</th><th class="r">Durée</th></tr></thead><tbody>${d.runs.map(r => {
+      const [lab, tone] = r.status !== 'completed' ? ['⏳ en cours', 'warn'] : (CI_ICON[r.conclusion] || [r.conclusion, 'na']);
+      return `<tr><td><a href="${e(r.url)}" target="_blank"><b>#${r.number}</b></a> <span class="muted small">${e(r.title)}</span></td>
+        <td><span class="pill ${tone}">${lab}</span></td><td>${e(r.event)}</td><td>${e(r.branch)}</td><td><code>${e(r.sha)}</code></td>
+        <td class="r">${r.duration_s == null ? '—' : Math.floor(r.duration_s / 60) + ' min ' + (r.duration_s % 60) + ' s'}</td></tr>`; }).join('')}</tbody></table></div>`
+    : '<p class="empty">Aucun run : poussez le dépôt puis lancez le workflow.</p>';
+}
+function ciLoad(){ fetch('/api/ci').then(r => r.json()).then(ciRender).catch(() => ciRender({error: 'Statut CI indisponible.'})); }
+ciLoad();
+
 const tip = document.getElementById('tip');
 document.addEventListener('mousemove', e => {
   const t = e.target.closest('[data-tip]');

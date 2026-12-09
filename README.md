@@ -315,6 +315,17 @@ de bord et de rédiger les rapports. Champ facultatif « adresse de l'applicatio
 tests comme `USERMGMT_URL` ; l'application doit tourner en mode test, `USERMGMT_TEST_MODE=1`).
 En ligne de commande, `QA_PROJECT=<id>` choisit le projet (ex. `QA_PROJECT=portail-utilisateurs python -m pipeline.campaign run`).
 
+## Intégration continue dans la plateforme
+
+La CI (`.github/workflows/qa.yml`, GitHub Actions) fait partie de la solution, pas seulement du dépôt :
+elle rejoue la chaîne (export des cas validés, tests de l'API, scripts Playwright de l'appli web,
+couverture, mutation, campagne RUN-XXX, Vérificateur, rapport) et archive `reports/`. Le tableau de bord
+affiche le gadget **Intégration continue** : derniers runs (statut, événement, commit, durée, lien) lus par
+l'API GitHub à partir du remote `origin` (ou `GITHUB_REPO`), et le bouton **Lancer la CI** (déclenchement
+`workflow_dispatch`). Dépôt public : rien à configurer ; dépôt privé ou bouton : `GITHUB_TOKEN` dans `.env`
+(jeton limité à ce dépôt, permission « Actions : lecture et écriture », jamais commité). Tests du gadget :
+`python -m pytest tests_platform -q`.
+
 ## Métriques
 
 | Métrique | Définition | Source |

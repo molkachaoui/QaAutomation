@@ -90,3 +90,11 @@ nouvelle action `trial` (pytest ciblé sur les scripts associés, résultats dan
 messages `trial` et `next` (boutons) dans le chat, champ `base_url` du projet. Vérifié de bout en bout
 dans un navigateur (création, 3 exigences validées, 3 essais, RUN-001 12/12, tableau de bord, rapports).
 
+## 15. La CI dans la solution (2026-12-09)
+
+Remarque de Molka : distinguer les livrables (dépôt, README, journal de prompts) de ce qui doit faire partie
+de la solution, dont le CI/CD. La CI existait mais restait en arrière-plan. Ajouts : `pipeline/ci.py`
+(runs GitHub Actions, déclenchement du workflow), gadget « Intégration continue » du tableau de bord
+(`/api/ci`, `/api/ci/lancer`), `tests_platform/` (réponses GitHub simulées). Limite connue : jamais essayé
+contre le vrai dépôt depuis le conteneur de développement (GitHub non joignable) ; à valider chez Molka.
+

@@ -483,6 +483,19 @@ def create_ui():
             sessions.after_publish(sid, req_id)
         return jsonify({"published": len(kept)})
 
+    @ui.get("/api/ci")
+    def api_ci():
+        from pipeline import ci
+        return jsonify(ci.runs())
+
+    @ui.post("/api/ci/lancer")
+    def api_ci_launch():
+        from pipeline import ci
+        try:
+            return jsonify({"ok": True, "repo": ci.dispatch(), "note": "Run demandé : il apparaît dans quelques secondes."})
+        except ValueError as exc:
+            return jsonify({"ok": False, "error": str(exc)}), 400
+
     @ui.get("/api/script/<script_id>")
     def api_script(script_id):
         if not re.match(r"^TC\d{3}$", script_id):
