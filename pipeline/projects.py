@@ -255,6 +255,21 @@ def scripts(pid=None):
     return sorted(out, key=lambda s: s["id"])
 
 
+def script_source(script_id, pid=None):
+    """Code source (décorateurs compris) d'un script automatisé, pour l'afficher dans le chat."""
+    import ast
+    item = next((x for x in scripts(pid) if x["id"] == script_id), None)
+    if not item:
+        return None
+    text = (path("tests", pid) / item["file"]).read_text(encoding="utf-8")
+    for node in ast.parse(text).body:
+        if isinstance(node, ast.FunctionDef) and node.name == item["test"]:
+            first = min([node.lineno] + [d.lineno for d in node.decorator_list])
+            code = "\n".join(text.splitlines()[first - 1:node.end_lineno])
+            return {"id": script_id, "file": item["file"], "code": code}
+    return None
+
+
 def mapping_file(pid=None):
     return base(pid) / "mapping.json"
 

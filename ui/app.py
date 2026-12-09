@@ -336,22 +336,17 @@ def create_ui():
             web = projects.is_web()
             sessions.update(s["id"], guided=web)
             sessions.say(s["id"], "system",
-                         f"Projet « {p['name']} » créé avec {len(reqs)} exigence(s) : "
-                         + ", ".join(f"{r} {workflow.requirement_title(r)}" for r in reqs) + ". "
-                         + (f"Application cible : {p['label']}"
-                            + (f" ({p['base_url']})" if p.get("base_url") else "") + ". "
-                            if p.get("kind") != "none" else "")
-                         + ("Voici le parcours, tout se passe ici : ① l'Analyste lit les exigences et propose des "
-                            "cas de test ; ② tu les valides (accepter, modifier, rejeter) puis tu publies ; "
-                            "③ le Générateur associe les cas aux scripts Playwright, tu approuves ; "
-                            "④ les scripts s'exécutent dans le chat avec leur durée et leur résultat ; "
-                            "⑤ la campagne finale remplit le tableau de bord ; ⑥ tu génères les rapports."
+                         f"Projet « {p['name']} » créé · {len(reqs)} exigence(s)"
+                         + (f" · {p['label']}" + (f" ({p['base_url']})" if p.get("base_url") else "")
+                            if p.get("kind") != "none" else "") + ". "
+                         + ("On traite une exigence à la fois : cas de test, validation, association aux "
+                            "scripts, essai. Puis campagne finale, tableau de bord et rapports."
                             if web else
                             "Étape suivante : « Analyse toutes les exigences » pour que l'Agent Analyste propose "
                             "les cas de test, que vous validerez un par un."), requirement_ids=reqs)
             if web:
                 try:
-                    sessions.start(s["id"], "analyse", req_ids=reqs)
+                    sessions.start(s["id"], "analyse", req_ids=reqs[:1])
                 except RuntimeError:
                     pass
         resp = redirect(url_for("session_page", sid=s["id"]))
@@ -481,11 +476,21 @@ def create_ui():
         except ValueError as exc:
             return jsonify({"error": str(exc)}), 400
         sid = (request.get_json(silent=True) or {}).get("session")
-        if sid and sessions.get(sid):
+        if sid and sessions.get(sid) and not sessions.get(sid).get("guided"):
             sessions.say(sid, "system", f"{req_id} : {len(kept)} cas validés publiés (cases/{req_id}.json) "
                                         "et ajoutés à la mémoire. Étape suivante : générer les tests.")
+        if sid and sessions.get(sid):
             sessions.after_publish(sid, req_id)
         return jsonify({"published": len(kept)})
+
+    @ui.get("/api/script/<script_id>")
+    def api_script(script_id):
+        if not re.match(r"^TC\d{3}$", script_id):
+            abort(404)
+        src = projects.script_source(script_id)
+        if not src:
+            abort(404)
+        return jsonify(src)
 
     @ui.get("/api/test/<req_id>")
     def api_test_code(req_id):

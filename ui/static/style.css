@@ -325,3 +325,14 @@ table.mini td,table.mini th{padding:7px 8px}table.mini .r{text-align:right;font-
 .pcard .desc{margin:0 6px;color:var(--muted);font-size:.88rem;min-height:2.6em}
 .pcard-new{border:2px dashed #cfd3dc;background:transparent;align-items:center;justify-content:center;min-height:360px;text-align:center;color:var(--muted)}
 .pcard-new b{font-size:1.05rem;color:var(--fg)}
+
+/* parcours guidé : peu de texte, étapes repliées */
+.msg.step{align-self:stretch;max-width:100%;margin:22px 0 4px}
+.stephead{font-weight:650;font-size:.95rem;padding:6px 0;border-bottom:2px solid var(--line)}
+details.done{border:1px solid var(--line);border-left:4px solid var(--good);border-radius:9px;padding:8px 12px;background:var(--bg)}
+details.done>summary{cursor:pointer;font-size:.9rem}
+details.done[open]>summary{margin-bottom:8px}
+.trow{border:1px solid var(--line);border-left:4px solid var(--line);border-radius:8px;padding:6px 10px;margin-top:5px;font-size:.88rem;background:var(--bg)}
+.trow.passed{border-left-color:var(--good)}.trow.failed,.trow.error{border-left-color:var(--bad)}
+.trow .sm{padding:2px 8px;font-size:.78rem}
+a.btn-light,button.btn-light{display:inline-block;border:1px solid var(--line);background:var(--bg);color:inherit;border-radius:8px;padding:7px 12px;font-size:.88rem;text-decoration:none;cursor:pointer}

@@ -72,6 +72,7 @@ function scrollDown(){ thread.scrollTop = thread.scrollHeight; }
 function renderMessage(m){
   $('#welcome').hidden = true;
   const el = document.createElement('div');
+  if(m.kind === 'step'){ el.className = 'msg step'; el.innerHTML = `<div class="stephead">${esc(m.text)}</div>`; thread.appendChild(el); return; }
   el.className = `msg ${m.role} ${m.kind}`;
   el.innerHTML = `<div class="who">${esc(ROLES[m.role] || m.role)} <span class="muted">${m.at ? m.at.slice(11, 16) : ''}</span></div>
     <div class="bubble">${esc(m.text).replace(/\n/g, '<br>')}</div><div class="extra"></div>`;
@@ -95,6 +96,11 @@ async function loadCases(box, req){
   const p = d.proposal;
   if(!p){ box.innerHTML = '<div class="muted">Aucune proposition.</div>'; return; }
   const c = d.counts, done = !!p.finalized_at;
+  if(done){
+    box.innerHTML = `<details class="done"><summary>✓ ${req} — ${esc(d.title)} · ${c.accepted + c.modified} cas publiés
+      <span class="muted">(${p.finalized_at.slice(0, 16).replace('T', ' ')})</span></summary>${p.cases.map(k => caseCard(req, k, true)).join('')}</details>`;
+    return;
+  }
   box.innerHTML = `<div class="cases-head"><b>${req} — ${esc(d.title)}</b>
       <span class="muted">${esc(p.model)} · ${c.pending} en attente · ${c.accepted} acceptés · ${c.modified} modifiés · ${c.rejected} rejetés</span></div>
     ${p.cases.map(k => caseCard(req, k, done)).join('')}
@@ -177,7 +183,7 @@ async function loadCode(box, req){
   const d = await api(`/api/code/${req}`);
   const p = d.proposed;
   if(!p){
-    box.innerHTML = `<span class="muted">Déjà traité.</span> <button class="link" onclick="showCode(this, '${req}')">Voir le code en service</button>`;
+    box.innerHTML = `<span class="okline">✓ Traité</span> <button class="link" onclick="showCode(this, '${req}')">Voir</button>`;
     return;
   }
   box.innerHTML = `<div class="codecard">
@@ -195,7 +201,7 @@ async function loadCode(box, req){
                   reason: box.querySelector('input').value, session: SID};
     const r = await fetch(`/api/code/${req}`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
     const j = await r.json();
-    if(j.ok){ box.innerHTML = `<div class="okline">${esc(j.message)}</div>`; poll(); }
+    if(j.ok){ box.innerHTML = `<div class="okline">${p.kind === 'mapping' ? '✓ Association approuvée' : esc(j.message)}</div>`; poll(); }
     else { box.querySelector('.codemsg').textContent = j.error; }
   });
 }
@@ -203,18 +209,26 @@ async function loadCode(box, req){
 const OUT = {passed: ['réussi', 'ok'], failed: ['échoué', 'ko'], error: ['erreur', 'ko'], skipped: ['ignoré', 'na']};
 function renderTrial(m){
   const rows = (m.tests || []).map(t => { const [lab, tone] = OUT[t.outcome] || [t.outcome, 'na'];
-    return `<div class="tcard ${t.outcome}"><div class="row" style="justify-content:space-between">
+    return `<div class="trow ${t.outcome}"><div class="row" style="justify-content:space-between;gap:8px">
       <span><code>${esc(t.script || t.name)}</code> <span class="muted">${esc(t.doc)}</span></span>
-      <span><span class="pill ${tone}">${lab}</span> <span class="muted">${String(t.duration).replace('.', ',')} s</span></span></div>
-      ${t.cases && t.cases.length ? `<div class="muted" style="font-size:.84rem">Cas couverts : ${t.cases.map(esc).join(', ')}</div>` : ''}
-      ${t.message ? `<pre class="code" style="max-height:140px">${esc(t.message)}</pre>` : ''}</div>`; }).join('');
-  return `<div class="trial"><div class="muted" style="font-size:.86rem">Temps d'exécution : <b>${String(m.total_s).replace('.', ',')} s</b> · essai en direct, hors campagne</div>${rows}
-    ${m.output ? `<details><summary class="muted">Sortie complète de pytest</summary><pre class="code">${esc(m.output)}</pre></details>` : ''}</div>`;
+      <span style="white-space:nowrap"><span class="pill ${tone}">${lab}</span> <span class="muted">${String(t.duration).replace('.', ',')} s</span>
+        ${t.script ? `<button class="sm" onclick="showScript(this, '${esc(t.script)}')">Voir le script</button>` : ''}</span></div>
+      ${t.cases && t.cases.length ? `<div class="muted" style="font-size:.8rem">${t.cases.map(esc).join(' · ')}</div>` : ''}
+      ${t.message ? `<details><summary class="muted">Message d'échec</summary><pre class="code" style="max-height:140px">${esc(t.message)}</pre></details>` : ''}
+      <div class="script-slot"></div></div>`; }).join('');
+  return `<div class="trial">${rows}
+    ${m.output ? `<details><summary class="muted">Sortie de pytest</summary><pre class="code">${esc(m.output)}</pre></details>` : ''}</div>`;
+}
+async function showScript(btn, id){
+  const slot = btn.closest('.trow').querySelector('.script-slot');
+  if(slot.innerHTML){ slot.innerHTML = ''; btn.textContent = 'Voir le script'; return; }
+  try { const d = await api(`/api/script/${id}`); slot.innerHTML = `<div class="muted" style="font-size:.8rem">${esc(d.file)}</div><pre class="code">${esc(d.code)}</pre>`; btn.textContent = 'Masquer'; }
+  catch(e){ flash(e.message); }
 }
 function renderNext(m){
   return `<div class="row" style="gap:8px;flex-wrap:wrap">${(m.buttons || []).map(b => b.href
-    ? `<a class="btn-new" href="${esc(b.href)}">${esc(b.label)} →</a>`
-    : `<button class="primary" onclick="act('${esc(b.action)}')">${esc(b.label)}</button>`).join('')}</div>`;
+    ? `<a class="${b.light ? 'btn-light' : 'btn-new'}" href="${esc(b.href)}" ${b.light ? 'target="_blank"' : ''}>${esc(b.label)}</a>`
+    : `<button class="${b.light ? 'btn-light' : 'primary'}" onclick="act('${esc(b.action)}')">${esc(b.label)}</button>`).join('')}</div>`;
 }
 const VERDICT = {bug_application: ["bug de l'application", 'ko'], test_incorrect: ['test incorrect', 'warn'], indetermine: ['indéterminé', 'na']};
 function renderVerdicts(vs){

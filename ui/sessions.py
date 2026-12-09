@@ -163,11 +163,28 @@ def add_requirement(sid, title, body):
     return req_id
 
 
+def _step(sid, req_id):
+    """Parcours guidé : intertitre « Exigence k sur N »."""
+    reqs = (get(sid) or {}).get("requirements", [])
+    if req_id in reqs:
+        say(sid, "system", f"Exigence {reqs.index(req_id) + 1} sur {len(reqs)} · {req_id} {workflow.requirement_title(req_id)}",
+            kind="step")
+
+
 def _analyse(sid, req_ids):
     from agents.analyst import Analyst
+    guided = (get(sid) or {}).get("guided")
     agent = Analyst() if llm.is_configured() else None
     for req_id in req_ids:
+        if guided:
+            _step(sid, req_id)
         prop = workflow.proposal(req_id)
+        if guided and prop:  # déjà proposée : on la montre, on ne rappelle pas l'IA
+            if prop.get("finalized_at"):
+                _link(sid, [req_id])
+            else:
+                say(sid, "analyst", f"{len(prop['cases'])} cas proposés, à valider.", kind="cases", requirement_id=req_id)
+            continue
         if agent is None:
             if prop:
                 say(sid, "analyst", f"{req_id} : pas de clé LLM, je reprends la proposition existante "
@@ -180,11 +197,13 @@ def _analyse(sid, req_ids):
             say(sid, "analyst", f"{req_id} : une revue est déjà en cours sur la proposition actuelle, "
                                 "je ne l'écrase pas.", kind="cases", requirement_id=req_id)
             continue
-        say(sid, "analyst", f"{req_id} : lecture de l'exigence et recherche de cas similaires (RAG)…")
+        if not guided:
+            say(sid, "analyst", f"{req_id} : lecture de l'exigence et recherche de cas similaires (RAG)…")
         data = agent.run(req_id)
         rag_ids = ", ".join(r["case"] for r in data["rag_examples"]) or "aucun"
-        say(sid, "analyst", f"{req_id} : {len(data['cases'])} cas proposés. Exemples validés utilisés : "
-                            f"{rag_ids}. À vous de valider chaque cas.", kind="cases", requirement_id=req_id)
+        say(sid, "analyst", (f"{len(data['cases'])} cas proposés, à valider." if guided else
+                             f"{req_id} : {len(data['cases'])} cas proposés. Exemples validés utilisés : "
+                             f"{rag_ids}. À vous de valider chaque cas."), kind="cases", requirement_id=req_id)
 
 
 def _link(sid, req_ids):
@@ -196,10 +215,16 @@ def _link(sid, req_ids):
         if not workflow.validated(req_id)["cases"]:
             say(sid, "test_writer", f"{req_id} : aucun cas validé, rien à associer.")
             continue
-        say(sid, "test_writer", f"{req_id} : association des cas validés aux {n} scripts Playwright de l'équipe…")
+        guided = (get(sid) or {}).get("guided")
+        if not guided:
+            say(sid, "test_writer", f"{req_id} : association des cas validés aux {n} scripts Playwright de l'équipe…")
         path, history = agent.run(req_id)
         prop = workflow.proposed_test(req_id) or {}
         left = history[-1]["issues"]
+        if guided:
+            say(sid, "test_writer", "Association cas → scripts proposée, à relire et approuver."
+                + (f" Remarque : {' / '.join(left)}" if left else ""), kind="tests", requirement_id=req_id, file=path.name)
+            continue
         say(sid, "test_writer", f"{req_id} : association proposée ({prop.get('method', '?')})."
             + (f" Remarques : {' / '.join(left)}." if left else " Chaque cas a au moins un script.")
             + " Elle ne sera utilisée qu'après ton approbation ci-dessous (tu peux la corriger).",
@@ -235,8 +260,9 @@ def _execute(sid, req_ids, demo_bug=False):
     p = registry.current()
     how = ("scripts Playwright dans Chromium, reliés aux cas par l'association validée" if p.get("kind") == "web"
            else f"pytest --cov={p.get('cov', 'app')}")
-    say(sid, "executor", "Nouvelle campagne : instantané des exigences, des cas validés et du code approuvé, "
-                         f"puis {how}" + (f" (bug injecté : {p.get('demo_bug_label')})" if demo_bug else ""))
+    if not (get(sid) or {}).get("guided") or demo_bug:
+        say(sid, "executor", "Nouvelle campagne : instantané des exigences, des cas validés et du code approuvé, "
+                             f"puis {how}" + (f" (bug injecté : {p.get('demo_bug_label')})" if demo_bug else ""))
     meta = campaign.run(label=f"Discussion « {get(sid)['title']} »", demo_bug=demo_bug, log=lambda _m: None)
     t = meta["totals"]
     if meta.get("artifacts"):
@@ -249,11 +275,14 @@ def _execute(sid, req_ids, demo_bug=False):
     results = _read(REPORTS_DIR / "results.json", {"tests": []})["tests"]
     mine = [x for x in results if any(c[3:9] in req_ids for c in x["cases"])]  # TC-REQ-11-04
     ok = sum(x["outcome"] == "passed" for x in mine)
-    say(sid, "executor", f"Campagne {meta['run_id']} : {t['passed']}/{t['total']} tests réussis en {meta['duration_s']} s. "
-                         f"Exigences de la discussion ({', '.join(req_ids)}) : {ok}/{len(mine)} tests réussis.",
+    say(sid, "executor", f"Campagne {meta['run_id']} : {t['passed']}/{t['total']} tests réussis en {meta['duration_s']} s."
+                         + ("" if (get(sid) or {}).get("guided") else
+                            f" Exigences de la discussion ({', '.join(req_ids)}) : {ok}/{len(mine)} tests réussis."),
         kind="execution", run_id=meta["run_id"])
     out = _read(campaign.EXEC_DIR / meta["run_id"] / "ai_analysis.json", {"summary": {}, "verdicts": [], "failed_tests": 0})
     s = out["summary"] or {}
+    if (get(sid) or {}).get("guided") and not out.get("failed_tests"):
+        return meta  # aucun échec : rien à analyser, pas de message en plus
     say(sid, "verifier", f"{out.get('failed_tests', 0)} échec(s) analysé(s) : {s.get('bug_application', 0)} bug(s) de "
                          f"l'application, {s.get('test_incorrect', 0)} test(s) incorrect(s), {s.get('indetermine', 0)} "
                          "indéterminé(s). Le verdict réussi/échoué vient de pytest, l'IA ne fait qu'interpréter.",
@@ -288,8 +317,7 @@ def _trial(sid, req_ids):
         previous = {t.get("script"): t.get("duration", 0) for t in
                     _read(REPORTS_DIR / "results.json", {"tests": []}).get("tests", [])}
         guess = 4 + sum(previous.get(i) or 2 for i in ids)
-        say(sid, "executor", f"{req_id} : essai de {len(ids)} script(s) ({', '.join(ids)}) dans Chromium. "
-                             f"Durée estimée : environ {round(guess)} s. Aucune campagne n'est créée à cette étape.")
+        say(sid, "executor", f"Essai de {len(ids)} script(s) dans Chromium, environ {round(guess)} s…")
         with tempfile.TemporaryDirectory(prefix="qa-essai-") as tmp:
             results = os.path.join(tmp, "results.json")
             env = {**os.environ, "PYTHONIOENCODING": "utf-8", "QA_PROJECT": p["id"], "QA_RESULTS_FILE": results,
@@ -313,34 +341,31 @@ def _trial(sid, req_ids):
                  "duration": t.get("duration", 0), "cases": t.get("cases", []), "message": t.get("message", ""),
                  "doc": (catalog.get(t.get("script")) or {}).get("doc", "")} for t in tests]
         ok = sum(r["outcome"] == "passed" for r in rows)
-        say(sid, "executor", f"{req_id} : {ok}/{len(rows)} script(s) réussi(s) en {_fmt_s(elapsed)}."
-            + ("" if ok == len(rows) else " Les échecs seront analysés par le Vérificateur à la campagne finale."),
+        say(sid, "executor", f"{ok}/{len(rows)} script(s) réussi(s) en {_fmt_s(elapsed)}",
             kind="trial", requirement_id=req_id, tests=rows, total_s=round(elapsed, 1),
             output="\n".join((proc.stdout + proc.stderr).splitlines()[-40:]))
     _guided_next(sid)
 
 
 def _guided_next(sid):
-    """Parcours guidé : quand toutes les exigences sont approuvées et essayées, campagne finale."""
+    """Parcours guidé : exigence terminée -> suivante ; toutes terminées -> campagne finale."""
     session = get(sid) or {}
     if not session.get("guided") or session.get("final_started"):
         return
     todo = [r for r in session["requirements"] if not workflow.has_tests(r)]
     if todo:
-        say(sid, "system", f"Il reste à traiter : {', '.join(todo)} (validez et publiez leurs cas plus haut). "
-                           "Quand tout est approuvé, je lance la campagne finale. Si vous ne voulez pas les "
-                           "autres exigences, lancez la campagne maintenant.", kind="next",
-            buttons=[{"label": "Lancer la campagne maintenant", "action": "execute"}])
+        _analyse(sid, [todo[0]])  # intertitre « Exigence k sur N » puis cas proposés
         return
     update(sid, final_started=True)
-    say(sid, "system", "Toutes les exigences sont approuvées et essayées. Je lance maintenant la campagne finale : "
-                       "toute la suite, avec preuves et analyse des échecs.")
+    say(sid, "system", "Toutes les exigences sont traitées : campagne finale…", kind="step")
     meta = _execute(sid, session["requirements"])
     if meta:
-        say(sid, "system", f"Le tableau de bord est à jour avec la campagne {meta['run_id']}. Dernière étape : "
-                           "les rapports (développeurs et synthèse QA), que vous relirez avant diffusion.",
-            kind="next", buttons=[{"label": "Ouvrir le tableau de bord", "href": f"/tableau-de-bord?projet={session['project']}"},
-                                  {"label": "Rédiger les rapports", "action": "report"}])
+        pid = session["project"]
+        say(sid, "system", f"Campagne {meta['run_id']} terminée : {meta['totals']['passed']}/{meta['totals']['total']} "
+                           "tests réussis. Le tableau de bord est à jour.",
+            kind="next", buttons=[{"label": "Tableau de bord", "href": f"/tableau-de-bord?projet={pid}"},
+                                  {"label": "Rapport HTML", "href": f"/rapport?projet={pid}", "light": True},
+                                  {"label": "Rédiger les rapports", "action": "report", "light": True}])
 
 
 def after_publish(sid, req_id):
@@ -351,7 +376,6 @@ def after_publish(sid, req_id):
 
 def after_approval(sid, req_id):
     if (get(sid) or {}).get("guided") and registry.is_web():
-        say(sid, "system", f"{req_id} : association approuvée. Je lance l'essai de ses scripts.")
         start(sid, "trial", queue=True, req_ids=[req_id])
 
 
