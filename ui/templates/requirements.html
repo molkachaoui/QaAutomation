@@ -1,5 +1,6 @@
 {% extends "base.html" %}{% block title %}Exigences{% endblock %}
 {% block content %}
+{% include "_tabs_scenarios.html" %}
 <h1>Exigences et traçabilité</h1>
 <p class="sub">Chaque exigence est reliée à ses cas de test (générés par le LLM), au fichier pytest correspondant et au dernier résultat.</p>
 <div class="card" style="padding:0">

@@ -1,0 +1,5 @@
+<div class="subtabs">
+  <a href="/exigences" class="{{ 'on' if nav in ('requirements', 'requirement') }}">Scénarios &amp; traçabilité</a>
+  <a href="/validation" class="{{ 'on' if nav in ('validation', 'validation_req') }}">À valider{% if side.pending %}<em>{{ side.pending }}</em>{% endif %}</a>
+  <a href="/gestion-des-tests" class="{{ 'on' if nav == 'test_management' }}">Export Testiny</a>
+</div>

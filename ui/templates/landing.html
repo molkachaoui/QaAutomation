@@ -1,0 +1,29 @@
+{% extends "base.html" %}{% block title %}Mes projets{% endblock %}
+{% block content %}
+<div class="row" style="justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap">
+  <div><h1 style="margin:0">Mes projets</h1>
+    <p class="sub" style="margin:6px 0 0">Bon retour, {{ side.user.split()[0] }}. Choisissez un projet pour ouvrir son tableau de bord, ou créez-en un nouveau.</p></div>
+  <a class="btn-new" style="text-decoration:none" href="/projets/nouveau">+&nbsp; Nouveau projet</a>
+</div>
+<div class="cards">
+{% for p in cards %}
+  <a class="acard pcard" href="/tableau-de-bord?projet={{ p.id }}">
+    <div class="thumb {{ p.thumb }}"><span class="tag">{{ p.tag }}</span>
+      <div class="sheet"><svg viewBox="0 0 240 130" width="100%" height="100%"><rect x="6" y="4" width="70" height="6" rx="3" fill="#1f2937"/><rect x="6" y="14" width="40" height="4" rx="2" fill="#d1d5db"/>
+        {% for i in range(3) %}<rect x="{{ 6 + i*78 }}" y="26" width="70" height="22" rx="4" fill="#f3f4f6"/><rect x="{{ 12 + i*78 }}" y="38" width="38" height="5" rx="2.5" fill="#1f2937"/>{% endfor %}
+        {% for w in [120, 100, 80, 110, 60] %}<rect x="14" y="{{ 60 + loop.index0*12 }}" width="{{ w }}" height="6" rx="3" fill="{{ '#16a34a' if loop.index0 < 3 else '#86efac' }}"/>{% endfor %}
+        <circle cx="199" cy="93" r="22" fill="none" stroke="#bfdbfe" stroke-width="9"/><circle cx="199" cy="93" r="22" fill="none" stroke="#16a34a" stroke-width="9" stroke-dasharray="{{ ((p.rate or 0) * 1.38)|round(0) }} 138" transform="rotate(-90 199 93)"/></svg></div></div>
+    <h3>{{ p.name }}</h3>
+    <p class="desc">{{ p.description }}</p>
+    <div class="meta4"><small>Exigences</small><small>Cas validés</small><small>Réussite</small><small>Bugs</small>
+      <span>{{ p.n_reqs }}</span><span>{{ p.n_cases }}</span><span>{{ (p.rate|round|int ~ ' %') if p.rate is not none else '—' }}</span>
+      <span class="{{ 'warnv' if p.bugs }}">{{ p.bugs }}</span></div>
+    <div class="meta3" style="grid-template-columns:1fr 1fr">
+      <small>Dernière exécution</small><small>Statut</small>
+      <span>{{ p.when[8:10] ~ '/' ~ p.when[5:7] ~ '/' ~ p.when[:4] if p.when else 'jamais' }}</span>
+      <span>{% if p.pending %}<span class="st-pill na">{{ p.pending }} cas à valider</span>{% elif p.bugs %}<span class="st-pill ko">{{ p.bugs }} bug(s)</span>{% elif p.n_runs %}<span class="st-pill ok">{{ p.n_runs }} campagne(s)</span>{% else %}<span class="st-pill">Nouveau</span>{% endif %}</span></div>
+  </a>
+{% endfor %}
+  <a class="acard pcard pcard-new" href="/projets/nouveau"><div><b>+ Nouveau projet</b><p class="muted small">Application cible et exigences, puis l'analyse démarre.</p></div></a>
+</div>
+{% endblock %}

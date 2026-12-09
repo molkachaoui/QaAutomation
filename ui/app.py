@@ -238,7 +238,7 @@ def create_ui():
 
     @ui.after_request
     def _remember_project(resp):
-        if resp.mimetype == "text/html":
+        if resp.mimetype == "text/html" and not any(h.startswith("qa_projet=") for h in resp.headers.getlist("Set-Cookie")):
             resp.set_cookie("qa_projet", projects.current_id(), samesite="Lax")
         return resp
 
@@ -252,26 +252,50 @@ def create_ui():
     def _globals():
         return {"nav": request.endpoint, "icon": icon, "side": sidebar()}
 
-    # ------------------------------------------------ accueil : tableau de bord QA
+    # ------------------------------------------------ entrée : une carte par projet
+    THUMB_BY_KIND = {"api": "t-violet", "web": "t-blue", "none": "t-sand"}
+
+    def _project_card(p):
+        from pipeline import campaign
+        with projects.use(p["id"]):
+            reqs = workflow.requirement_ids()
+            cases = sum(len(workflow.validated(r)["cases"]) for r in reqs)
+            runs = campaign.listing(p["id"])
+            last = runs[0] if runs else None
+            if last:
+                rate = (last.get("totals") or {}).get("pass_rate")
+                bugs = (last.get("ai_summary") or {}).get("bug_application", 0)
+                when = (last.get("started_at") or "")[:10]
+            else:
+                m = _load(REPORTS_DIR / "metrics.json", {}) or {}
+                rate = m.get("pass_rate")
+                bugs = ((_load(REPORTS_DIR / "verdicts.json", {}) or {}).get("summary") or {}).get("bug_application", 0)
+                when = (m.get("generated_at") or "")[:10]
+            pending = sum(workflow.review_counts(workflow.proposal(r))["pending"] for r in reqs)
+        return {**p, "n_reqs": len(reqs), "n_cases": cases, "n_runs": len(runs), "rate": rate, "bugs": bugs,
+                "when": when, "pending": pending, "thumb": THUMB_BY_KIND.get(p.get("kind"), "t-sand"),
+                "tag": {"api": "API", "web": "Application web"}.get(p.get("kind"), "Sans application")}
+
     @ui.get("/")
+    def landing():
+        cards = [_project_card(p) for p in projects.listing()]
+        return render_template("landing.html", cards=cards, landing=True)
+
+    @ui.get("/analyses")
+    def analyses():  # ancienne page « Analyses » : les discussions vivent maintenant dans chaque projet
+        return redirect(url_for("home", projet=projects.current_id()))
+
+    # ------------------------------------------------ tableau de bord d'un projet
+    @ui.get("/tableau-de-bord")
     def home():
         pid = projects.current_id()
         req = request.args.get("exigence") or None
         if req:
             _check_req(req)
         d = board.data(req)
-        return render_template("board.html", projects=projects.listing(), pid=pid, proj=projects.current(),
-                               msg=request.args.get("msg"),
+        return render_template("board.html", pid=pid, proj=projects.current(),
                                reqs=workflow.requirement_ids(), req=req, d=d,
                                donut=board.donut(d["execution"]), chart=board.line(d["history"]))
-
-    # ------------------------------------------------ analyses : projets et discussions
-    @ui.get("/analyses")
-    def analyses():
-        pid = projects.current_id()
-        return render_template("home.html", projects=projects.listing(), pid=pid, proj=projects.current(),
-                               ov=sessions.project_overview(pid), cfg=llm_config(),
-                               metrics=_load(REPORTS_DIR / "metrics.json"))
 
     @ui.post("/discussions")
     def new_session():

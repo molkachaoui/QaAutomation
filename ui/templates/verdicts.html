@@ -1,5 +1,6 @@
 {% extends "base.html" %}{% block title %}Verdicts{% endblock %}
 {% block content %}
+{% include "_tabs_reports.html" %}
 <h1>Agent Vérificateur : bug de l'application ou test incorrect ?</h1>
 <p class="sub">Chaque test en échec est classé. Les règles déterministes tranchent d'abord (erreur Python dans le test,
 message d'erreur inventé, régression d'un test qui passait) ; le LLM n'est consulté que pour les cas restants.

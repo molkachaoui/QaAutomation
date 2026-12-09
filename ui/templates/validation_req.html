@@ -1,5 +1,6 @@
 {% extends "base.html" %}{% block title %}Validation {{ req_id }}{% endblock %}
 {% block content %}
+{% include "_tabs_scenarios.html" %}
 <p class="sub"><a href="/validation">← Validation des cas</a></p>
 <div class="row" style="justify-content:space-between;flex-wrap:wrap">
   <h1>{{ req_id }} — {{ title }}</h1>

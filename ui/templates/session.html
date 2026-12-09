@@ -2,7 +2,7 @@
 {% block main_class %}chatmode{% endblock %}
 {% block content %}
 <div class="topbar">
-  <a class="back" href="/analyses?projet={{ s.project }}">← Analyses</a>
+  <a class="back" href="/tableau-de-bord?projet={{ s.project }}">← Tableau de bord</a>
   <span class="ttl-badge">✦</span><span class="ttl" id="ttl">{{ s.title }}</span>
   <span style="flex:1"></span>
   <span class="state-pill"><span class="dot {{ '' if cfg.key else 'off' }}"></span>{{ ('Modèle prêt · ' ~ cfg.model) if cfg.key else 'Sans clé LLM · règles' }}</span>

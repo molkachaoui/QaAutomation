@@ -68,3 +68,13 @@ sinon QA_PROJECT), ce qui laisse intact le projet Bibliothèque, la CI et run_de
 analyst_web.v1 (cas exécutés dans un navigateur) et linker.v1 (association cas -> scripts). Choix :
 pour une application web, l'IA ne réécrit pas des scripts qui existent ; elle associe, l'humain valide,
 et la correspondance validée (et non la numérotation de l'IA) relie les résultats aux cas.
+
+## 13. Page d'entrée par projets et interface simplifiée (2026-12-09)
+
+Constat de Molka : trop de pages, et un tableau de bord montré avant d'avoir choisi le projet.
+L'accueil devient « Mes projets » (une carte par projet) ; le tableau de bord est à /tableau-de-bord.
+Le menu passe de 13 à 6 entrées par projet : les pages voisines deviennent des onglets (Scénarios =
+traçabilité + à valider + export Testiny ; Rapports & anomalies = verdicts + rapports). Retirés du menu :
+Analyses (ancienne page de cartes, redirigée), Pilotage et Métriques (routes conservées, `/pilotage`
+sert encore aux relances d'étapes). Tableau de bord : 5 indicateurs et 8 gadgets (suppression des
+« exigences couvertes », du score de mutation en tête, des priorités ; fusion activité IA + mémoire).

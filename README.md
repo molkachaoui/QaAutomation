@@ -149,18 +149,18 @@ python -m ui          # puis ouvrir http://127.0.0.1:8000
 
 L'interface reprend la logique d'un assistant conversationnel :
 
-- **Barre latérale** : Analyses, Nouvelle analyse, scénarios et traçabilité, cas à valider ; les
-  **espaces** (un par projet / système sous test, filtrables) ; les analyses récentes ; les outils.
-- **Tableau de bord QA** (page d'accueil), organisé en gadgets comme un tableau de bord Jira / Xray,
-  filtrable par projet et par exigence : indicateurs clés (exigences couvertes, cas validés, taux de
-  réussite, couverture du code, score de mutation, bugs détectés), statut d'exécution des tests
-  (anneau), tendance des exécutions (historique `memory/run_history.jsonl`, alimenté à chaque
-  `pipeline.report`), couverture des exigences par les tests (OK / NOK / non exécuté), anomalies
-  classées par le Vérificateur avec les tests en échec, validation humaine, cas par priorité et par
-  type, activité des agents IA, mémoire, et tableau d'avancement des exigences.
-- **Analyses** : une carte par analyse (exigences ciblées, date, nombre de cas, statut :
-  nouvelle, cas à valider, bugs détectés, rapport publié), filtres par statut, vue grille ou liste,
-  puis les scénarios de test validés du projet.
+- **Page d'entrée « Mes projets »** : une carte par projet (application testée, exigences, cas validés,
+  taux de réussite de la dernière campagne, bugs, cas à valider) et une carte « + Nouveau projet ».
+  Un clic sur un projet ouvre son tableau de bord ; « ← Tous les projets » ramène à l'entrée.
+- **Menu d'un projet** (6 entrées) : Tableau de bord, Nouvelle analyse, **Scénarios** (onglets
+  « Scénarios & traçabilité », « À valider », « Export Testiny »), Campagnes, **Rapports & anomalies**
+  (onglets « Anomalies (verdicts) » et « Rapports »), puis les discussions du projet et, en « Avancé »,
+  le Journal des prompts.
+- **Tableau de bord QA** d'un projet, en gadgets comme un tableau de bord Jira / Xray, filtrable par
+  exigence : 5 indicateurs (cas validés, taux de réussite, couverture du code, campagnes, bugs),
+  statut d'exécution (anneau), tendance des campagnes, couverture des exigences (OK / NOK / non exécuté),
+  anomalies classées par le Vérificateur, validation humaine, cas par type, agents IA et mémoire,
+  campagnes récentes avec « Rejouer ».
 - **Discussion** : on écrit librement (« Analyse REQ-11 », « Lance les tests avec le bug »,
   « Où en sont les exigences ? », « Rédige les rapports, plus court ») ou on part d'une suggestion.
   L'**Agent Orchestrateur** (`agents/orchestrator.py`, prompt `orchestrator.v1`) choisit l'action ;
@@ -170,19 +170,19 @@ L'interface reprend la logique d'un assistant conversationnel :
   l'analyse, métriques, verdicts. Les discussions sont conservées dans `memory/sessions/`.
   Le nom affiché se règle avec `QA_USER_NAME` dans `.env`.
 
-Les pages ci-dessous restent disponibles depuis le menu :
+Détail des pages (certaines sont des onglets) :
 
 | Page | Contenu |
 |---|---|
 | Campagnes | liste des campagnes RUN-XXX, lancement (avec ou sans bug injecté), **rejeu**, détail (commit, Python, dépendances, modèle, versions des prompts, empreintes des entrées, résultats, analyse IA des échecs, rapport HTML), **comparaison** de deux campagnes |
 | Export Testiny | aperçu et contrôles des cas validés, téléchargement du CSV, instructions d'import Testiny |
-| Pilotage | métriques, **flux des agents** (où en est chaque étape), lancement des étapes ou du pipeline complet (avec ou sans bug injecté), journal d'exécution en direct |
+| Pilotage (hors menu, `/pilotage`) | métriques, **flux des agents** (où en est chaque étape), lancement des étapes ou du pipeline complet (avec ou sans bug injecté), journal d'exécution en direct |
 | Validation des cas | **validation humaine n°1** : pour chaque exigence, les cas proposés avec les exemples RAG utilisés ; accepter, modifier (titre, description, type, priorité, préconditions, données de test, étapes, résultat attendu) ou rejeter avec un motif, puis publier |
 | Verdicts | classement de chaque échec par le Vérificateur, justification, reproduction ; **arbitrage humain** des indéterminés (avec leçon pour le Générateur) |
 | Rapports | **validation humaine n°2** : aperçu et texte modifiable des deux rapports, approbation, demande d'une nouvelle version avec consigne ; liste des rapports publiés |
 | Exigences & tests | traçabilité exigence → cas validés → fichier pytest → dernier résultat |
 | Journal des prompts | chaque appel LLM (agent, version du prompt, modèle, tokens, durée) avec le détail |
-| Métriques | le rapport HTML de `pipeline/report.py` |
+| Métriques (hors menu, `/rapport`) | le rapport HTML de `pipeline/report.py`, aussi disponible dans chaque campagne |
 
 L'interface orchestre les mêmes modules en sous-processus (une étape à la fois) : la ligne
 de commande et la CI restent utilisables sans elle. Elle écoute uniquement en local

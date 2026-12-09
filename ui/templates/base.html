@@ -8,31 +8,28 @@
 <aside class="sidebar">
   <a class="brand" href="/"><span class="logo">
     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M6 18v-5M11 18V8M16 18v-8"/><path d="M14 6l3-2 3 2" /></svg></span>QA Agents</a>
+  {% if landing or nav == 'new_project_form' %}
   <nav class="side-nav">
-    <a href="/" class="{{ 'on' if nav == 'home' }}">{{ icon('chart') }}<span>Tableau de bord</span></a>
-    <a href="/analyses" class="{{ 'on' if nav == 'analyses' }}">{{ icon('grid') }}<span>Analyses</span><em>{{ side.n_sessions }}</em></a>
+    <a href="/" class="{{ 'on' if landing }}">{{ icon('grid') }}<span>Mes projets</span><em>{{ side.projects|length }}</em></a>
+    <a href="/projets/nouveau" class="{{ 'on' if nav == 'new_project_form' }}">{{ icon('chat') }}<span>Nouveau projet</span></a>
+  </nav>
+  {% else %}
+  <a class="side-back" href="/">← Tous les projets</a>
+  <div class="side-project"><span class="badge">{{ side.proj.name.split()[-1][:2]|upper }}</span><div><b>{{ side.proj.name }}</b><small>{{ side.proj.tool or 'sans application' }}</small></div></div>
+  <nav class="side-nav">
+    <a href="/tableau-de-bord" class="{{ 'on' if nav == 'home' }}">{{ icon('chart') }}<span>Tableau de bord</span></a>
     <form method="post" action="/discussions"><input type="hidden" name="projet" value="{{ side.pid }}"><button class="{{ 'on' if nav == 'session_page' and side.current_empty }}">{{ icon('chat') }}<span>Nouvelle analyse</span></button></form>
-    <a href="/exigences" class="{{ 'on' if nav in ('requirements', 'requirement') }}">{{ icon('db') }}<span>Scénarios & traçabilité</span></a>
+    <a href="/exigences" class="{{ 'on' if nav in ('requirements', 'requirement', 'validation', 'validation_req', 'test_management') }}">{{ icon('db') }}<span>Scénarios</span>{% if side.pending %}<em class="hot">{{ side.pending }}</em>{% endif %}</a>
     <a href="/campagnes" class="{{ 'on' if nav in ('campaigns', 'campaign_page', 'compare_campaigns') }}">{{ icon('bolt') }}<span>Campagnes</span></a>
-    <a href="/gestion-des-tests" class="{{ 'on' if nav == 'test_management' }}">{{ icon('doc') }}<span>Export Testiny</span></a>
-    <a href="/validation" class="{{ 'on' if nav in ('validation', 'validation_req') }}">{{ icon('check') }}<span>Cas à valider</span>{% if side.pending %}<em class="hot">{{ side.pending }}</em>{% endif %}</a>
+    <a href="/verdicts" class="{{ 'on' if nav in ('verdicts', 'reports', 'published_report') }}">{{ icon('shield') }}<span>Rapports &amp; anomalies</span></a>
   </nav>
-  <div class="side-title">Espaces</div>
-  <a class="side-add {{ 'on' if nav == 'new_project_form' }}" href="/projets/nouveau">+ Nouveau projet</a>
-  <input class="side-filter" type="text" placeholder="Filtrer les espaces…" oninput="document.querySelectorAll('.space').forEach(e=>e.style.display=e.dataset.n.includes(this.value.toLowerCase())?'':'none')">
-  {% for p in side.projects %}
-  <a class="space {{ 'on' if side.pid == p.id }}" data-n="{{ p.name|lower }}" href="{{ request.path if nav in ('home', 'analyses', 'requirements', 'campaigns', 'test_management', 'validation', 'verdicts', 'reports') else '/' }}?projet={{ p.id }}"><span class="badge">{{ p.name.split()[-1][:2]|upper }}</span><span>{{ p.name }}</span><em>{{ p.n }}</em></a>
-  {% endfor %}
-  {% if side.recent %}<div class="side-title">Récentes</div>
+  {% if side.recent %}<div class="side-title">Discussions</div>
   {% for s in side.recent %}<a class="recent {{ 'on' if side.sid == s.id }}" href="/discussions/{{ s.id }}">{{ s.title }}</a>{% endfor %}{% endif %}
-  <div class="side-title">Outils</div>
+  <div class="side-title">Avancé</div>
   <nav class="side-nav small">
-    <a href="/pilotage" class="{{ 'on' if nav == 'dashboard' }}">{{ icon('bolt') }}<span>Pilotage du pipeline</span></a>
-    <a href="/verdicts" class="{{ 'on' if nav == 'verdicts' }}">{{ icon('shield') }}<span>Verdicts</span></a>
-    <a href="/rapports" class="{{ 'on' if nav in ('reports', 'published_report') }}">{{ icon('doc') }}<span>Rapports</span></a>
     <a href="/journal" class="{{ 'on' if nav in ('journal', 'journal_entry') }}">{{ icon('list') }}<span>Journal des prompts</span></a>
-    <a href="/rapport" class="{{ 'on' if nav == 'report_page' }}">{{ icon('chart') }}<span>Métriques</span></a>
   </nav>
+  {% endif %}
   <div class="user-card"><span class="avatar">{{ side.initials }}</span>
     <div><b>{{ side.user }}</b><small>{{ side.model }}</small></div></div>
 </aside>

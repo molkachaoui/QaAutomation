@@ -13,24 +13,21 @@
       {% elif d.generated_at %}Dernière exécution : <b>{{ d.generated_at[:16].replace('T', ' à ') }}</b>.{% else %}Aucune exécution pour l'instant.{% endif %}</p>
   </div>
   <div class="board-actions">
-    <a class="btn ghost" href="/rapport">Rapport détaillé</a>
     <form method="post" action="/discussions"><input type="hidden" name="projet" value="{{ pid }}"><button class="btn-new">+&nbsp; Nouvelle analyse</button></form>
   </div>
 </div>
 
-<form class="filters" method="get" action="/">
-  <label>Projet <select name="projet" onchange="this.form.submit()">{% for p in projects %}<option value="{{ p.id }}" {{ 'selected' if p.id == pid }}>{{ p.name }}</option>{% endfor %}</select></label>
+<form class="filters" method="get" action="/tableau-de-bord">
+  <input type="hidden" name="projet" value="{{ pid }}">
   <label>Exigence <select name="exigence" onchange="this.form.submit()"><option value="">Toutes les exigences</option>
     {% for r in reqs %}<option value="{{ r }}" {{ 'selected' if r == req }}>{{ r }}</option>{% endfor %}</select></label>
-  {% if req %}<a class="clear" href="/?projet={{ pid }}">Effacer le filtre</a>{% endif %}
+  {% if req %}<a class="clear" href="/tableau-de-bord?projet={{ pid }}">Effacer le filtre</a>{% endif %}
 </form>
 
 <div class="kpis">
-  <div class="kpi"><span>Exigences couvertes</span><b>{{ k.covered }}<small>/{{ k.requirements }}</small></b><em>ont au moins un cas validé</em></div>
   <div class="kpi"><span>Cas de test validés</span><b>{{ k.cases }}</b><em>{{ k.tests }} tests automatisés</em></div>
   <div class="kpi"><span>Taux de réussite</span><b>{{ k.pass_rate if k.pass_rate is not none else '—' }}<small>{{ ' %' if k.pass_rate is not none }}</small></b><em>{{ k.passed }} réussis sur {{ k.tests }}</em></div>
   <div class="kpi"><span>Couverture du code</span><b>{{ m.code_coverage if m.code_coverage is not none else '—' }}<small>{{ ' %' if m.code_coverage is not none }}</small></b><em>branches {{ m.branch_coverage if m.branch_coverage is not none else '—' }} %</em></div>
-  <div class="kpi"><span>Score de mutation</span><b>{{ m.mutation_score if m.mutation_score is not none else '—' }}<small>{{ ' %' if m.mutation_score is not none }}</small></b><em>mutants tués par les tests</em></div>
   <div class="kpi"><span>Campagnes</span><b>{{ d.campaigns.count }}</b><em>{{ 'dernière : ' ~ d.campaigns.last.id if d.campaigns.last else 'aucune' }}</em></div>
   <div class="kpi {{ 'alert' if k.bugs }}"><span>Bugs détectés</span><b>{{ k.bugs }}</b><em>classés par le Vérificateur</em></div>
 </div>
@@ -38,7 +35,7 @@
 <div class="gadgets">
 
   <section class="gadget">
-    <header><h2>Statut d'exécution des tests</h2><a href="/verdicts">Détails</a></header>
+    <header><h2>Statut d'exécution des tests</h2><a href="/campagnes">Campagnes</a></header>
     {% if k.tests %}
     <div class="donut-wrap">
       <svg viewBox="-70 -70 140 140" width="170" height="170" role="img" aria-label="Répartition des résultats de tests">
@@ -120,13 +117,6 @@
   </section>
 
   <section class="gadget">
-    <header><h2>Cas de test par priorité</h2></header>
-    {% set pmax = (d.priority|map(attribute=1)|max) or 1 %}
-    <div class="hbars">{% for lbl, n in d.priority %}
-      <div class="hb"><span>{{ lbl }}</span><span class="track"><i style="width:{{ (100 * n / pmax)|round(1) }}%" data-tip="Priorité {{ lbl|lower }} : {{ n }} cas"></i></span><b>{{ n }}</b></div>{% endfor %}</div>
-  </section>
-
-  <section class="gadget">
     <header><h2>Cas de test par type</h2></header>
     {% set tmax = (d.types|map(attribute=1)|max) if d.types else 1 %}
     <div class="hbars">{% for lbl, n in d.types %}
@@ -134,20 +124,14 @@
   </section>
 
   <section class="gadget">
-    <header><h2>Activité des agents IA</h2><a href="/journal">Journal des prompts</a></header>
+    <header><h2>Agents IA et mémoire</h2><a href="/journal">Journal des prompts</a></header>
     {% set lmax = (d.llm.by_step|map(attribute=1)|max) if d.llm.by_step else 1 %}
     <p class="muted small">{{ d.llm.calls }} appels · {{ '{:,}'.format(d.llm.tokens).replace(',', ' ') }} tokens · {{ d.llm.models|join(', ') or 'aucun modèle' }}</p>
     <div class="hbars">{% for step, n in d.llm.by_step %}
       <div class="hb"><span>{{ step }}</span><span class="track"><i style="width:{{ (100 * n / lmax)|round(1) }}%" data-tip="{{ step }} : {{ n }} appels"></i></span><b>{{ n }}</b></div>{% else %}<p class="empty">Aucun appel LLM journalisé.</p>{% endfor %}</div>
-  </section>
-
-  <section class="gadget">
-    <header><h2>Mémoire des agents</h2></header>
-    <dl class="facts">
+    <dl class="facts" style="margin-top:14px">
       <dt>Cas validés mémorisés (RAG)</dt><dd><b>{{ d.memory.cases }}</b></dd>
       <dt>Erreurs de l'IA retenues</dt><dd><b>{{ d.memory.errors }}</b></dd>
-      <dt>Mutants tués / total</dt><dd>{% if m.mutation %}<b>{{ m.mutation.killed }}</b> / {{ m.mutation.total }}{% else %}—{% endif %}</dd>
-      <dt>Fichiers de tests compilables</dt><dd><b>{{ m.compilable_files or '—' }}</b></dd>
     </dl>
   </section>
 
